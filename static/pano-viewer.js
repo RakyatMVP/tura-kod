@@ -272,7 +272,7 @@
     if (sh.f) body = '<path class="f" d="' + sh.f + '" fill="' + col + '" stroke="' + edge + '" stroke-width=".6" stroke-linejoin="round"/>';
     else if (sh.e) body = '<path class="f" d="' + sh.e + '" fill="' + col + '" fill-rule="evenodd" stroke="' + edge + '" stroke-width=".5" stroke-linejoin="round"/>';
     else if (sh.c) body = sh.c.map(function (d, i) {
-      return '<path class="f fl" style="animation-delay:' + (i * 0.22).toFixed(2) + 's" d="' + d + '" fill="' + col + '" stroke="' + edge + '" stroke-width=".6" stroke-linejoin="round"/>';
+      return '<path class="f fl" style="animation-delay:' + (i * 0.22 - 1.3).toFixed(2) + 's" d="' + d + '" fill="' + col + '" stroke="' + edge + '" stroke-width=".6" stroke-linejoin="round"/>';
     }).join('');
     else if (sh.r) body = '<circle class="st" cx="12" cy="12" r="9" fill="none" stroke="' + col + '" stroke-width="3.4"/>' +
       '<circle cx="12" cy="12" r="10.9" fill="none" stroke="' + edge + '" stroke-width=".5"/><circle cx="12" cy="12" r="7.1" fill="none" stroke="' + edge + '" stroke-width=".5"/>';
@@ -414,7 +414,7 @@
     } },
     'p-kaskada': { k: 1.1, f: function () {
       var ch = function (y, i) {
-        return '<path class="seq" style="animation-delay:' + (i * 0.3).toFixed(1) + 's" d="M28 ' + (y + 14) + 'L50 ' + y + 'l22 14" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>';
+        return '<path class="seq" style="animation-delay:' + (i * 0.3 - 1.8).toFixed(1) + 's" d="M28 ' + (y + 14) + 'L50 ' + y + 'l22 14" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>';
       };
       return '<ellipse cx="50" cy="52" rx="30" ry="44" fill="var(--glass)" opacity=".55"/>' +
         '<ellipse cx="50" cy="52" rx="30" ry="44" fill="none" stroke="var(--edge)" stroke-width=".9" opacity=".7"/>' + ch(66, 0) + ch(45, 1) + ch(24, 2);
@@ -428,10 +428,10 @@
         '<path d="M50 33l12 19-12-5.5L38 52z" fill="var(--c)" stroke="var(--edge)" stroke-width=".7" stroke-linejoin="round"/>';
     } },
     'p-staza': { k: 1.15, f: function () {
-      var dot = function (y, r, i) { return '<circle class="seq" style="animation-delay:' + (i * 0.22).toFixed(2) + 's" cx="50" cy="' + y + '" r="' + r + '" fill="var(--c)"/>'; };
+      var dot = function (y, r, i) { return '<circle class="seq" style="animation-delay:' + (i * 0.22 - 1.8).toFixed(2) + 's" cx="50" cy="' + y + '" r="' + r + '" fill="var(--c)"/>'; };
       return '<path d="M50 90V30" stroke="var(--edge)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".6"/>' +
         dot(90, 3.2, 0) + dot(76, 3.8, 1) + dot(62, 4.4, 2) + dot(48, 5, 3) +
-        '<path class="seq" style="animation-delay:.88s" d="M50 10l15 22-15-6.5L35 32z" fill="var(--c)" stroke="var(--edge)" stroke-width=".8" stroke-linejoin="round"/>';
+        '<path class="seq" style="animation-delay:-.92s" d="M50 10l15 22-15-6.5L35 32z" fill="var(--c)" stroke="var(--edge)" stroke-width=".8" stroke-linejoin="round"/>';
     } },
     'p-linija': { k: 1.1, f: function () {
       var a = 'M50 8l24 28H60v52H40V36H26z';
@@ -484,7 +484,7 @@
     '.ipm{width:100%;height:100%;display:block;overflow:visible}',
     '.ipm .bre{animation:ipmBreath 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}',
     '.ipm .rip{animation:ipmRipple 3.2s cubic-bezier(.2,.7,.3,1) infinite;transform-box:fill-box;transform-origin:center}',
-    '.ipm .rip.d2{animation-delay:1.6s}',
+    '.ipm .rip.d2{animation-delay:-1.6s}',
     '.ipm .seq{animation:ipmSeq 1.8s ease-in-out infinite}',
     '.ipm .spin{animation:ipmSpin 3.4s linear infinite;transform-box:view-box;transform-origin:50px 50px}',
     '.ipm .sweep{animation:ipmSweep 2.6s cubic-bezier(.45,0,.2,1) infinite}',
@@ -518,7 +518,7 @@
     '.ipz-plq small{display:block;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--c);margin-top:4px;font-weight:700}',
     '.ipz-dot{position:relative;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--c) 55%,var(--c));background:radial-gradient(circle at 35% 30%,#fff,var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));box-shadow:0 0 0 4px rgba(255,255,255,.16),0 0 22px var(--c)}',
     '.ipz-dot::before,.ipz-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--c);animation:ipzRing 2.8s cubic-bezier(.2,.7,.3,1) infinite;pointer-events:none}',
-    '.ipz-dot::after{animation-delay:1.4s}',
+    '.ipz-dot::after{animation-delay:-1.4s}',
     /* sličice u editoru */
     '.ipz-tile{display:grid;place-items:center;width:100%;height:100%}',
     '.ipz-tile.f .ipm{width:86%;height:86%}',
@@ -633,7 +633,7 @@
     '.ipv .k-floor:hover .f{fill:var(--ipv-accent,#ff7a2e)}.ipv .k-floor:hover .st{stroke:var(--ipv-accent,#ff7a2e)}',
     '.ipv .k-floor .gh{position:absolute;inset:0;display:none;pointer-events:none}.ipv .k-floor .gh svg{width:100%;height:100%}',
     '.ipv .k-floor.a-pulse .gh.g1{display:block;animation:ipvpulse 1.8s ease-out infinite}',
-    '.ipv .k-floor.a-ripple .gh{display:block;animation:ipvripple 2.6s ease-out infinite}.ipv .k-floor.a-ripple .gh.g2{animation-delay:1.3s}',
+    '.ipv .k-floor.a-ripple .gh{display:block;animation:ipvripple 2.6s ease-out infinite}.ipv .k-floor.a-ripple .gh.g2{animation-delay:-1.3s}',
     '.ipv .a-flow .fl{animation:ipvflow 1.3s ease-in-out infinite}',
     '.ipv .a-flow:not(.i-chev2):not(.i-chev3) .ipv-ico-b{animation:ipvbounce 1.3s ease-in-out infinite}',
     '@keyframes ipvflow{0%,100%{opacity:.22}45%{opacity:1}}',
@@ -642,7 +642,7 @@
     '.ipv .s-badge.c-white .ipv-ico-b::after,.ipv .s-badge.c-white .ipv-ico-b::before{border-color:#fff}',
     '.ipv .a-pulse .ipv-ico-b::after{animation:ipvpulse 1.8s ease-out infinite}',
     '.ipv .a-ripple .ipv-ico-b::before{animation:ipvripple 2.6s ease-out infinite}',
-    '.ipv .a-ripple .ipv-ico-b::after{animation:ipvripple 2.6s ease-out 1.3s infinite}',
+    '.ipv .a-ripple .ipv-ico-b::after{animation:ipvripple 2.6s ease-out -1.3s infinite}',
     '.ipv .k-floor.a-pulse .ipv-ico-b::after,.ipv .k-floor.a-ripple .ipv-ico-b::after,.ipv .k-floor.a-ripple .ipv-ico-b::before{display:none}',
     '.ipv .a-breathe .ipv-ico-b{animation:ipvbreathe 2s ease-in-out infinite}',
     '.ipv .a-bounce .ipv-ico-b{animation:ipvbounce 1.3s ease-in-out infinite}',
@@ -951,17 +951,16 @@
       m.style.opacity = h.opacity != null ? h.opacity : 1;
       if (l.textContent !== (h.label || '')) l.textContent = h.label || '';
       l.style.display = h.label ? '' : 'none';
-      var hide = function () { e.style.display = 'none'; };
+      // sakrivena oznaka (van pogleda) ostaje u stranici, samo nevidljiva — animacija teče dalje i ne kreće ispočetka
+      var hide = function () { e.style.visibility = 'hidden'; };
       var q = h.points && h.points[0]; if (!q) return hide();
       var w = mv(S.R, dirOf(q[0], q[1])), lab;
       // premium natpis: prirodna veličina (px) se izmjeri jednom
       var bw = 100, bh = 100;
       if (ps) {
         if (!b._sz || b._szv !== FONT_V) {
-          var wasHidden = e.style.display === 'none'; e.style.display = '';
           m.style.transform = 'none'; m.style.width = m.style.height = '';
           b._sz = [Math.max(10, b.offsetWidth), Math.max(10, b.offsetHeight)]; b._szv = FONT_V;
-          if (wasHidden) e.style.display = 'none';
         }
         bw = b._sz[0]; bh = b._sz[1];
       }
@@ -1036,7 +1035,7 @@
         if (ps) { b.style.transformOrigin = '0 0'; b.style.transform = K > 1 ? 'scale(' + K + ')' : ''; }
         lab = [spP[0], maxY + 7];
       }
-      e.style.display = '';
+      e.style.visibility = '';
       l.style.transform = 'translate(' + lab[0].toFixed(1) + 'px,' + lab[1].toFixed(1) + 'px) translate(-50%,0)';
     }
 

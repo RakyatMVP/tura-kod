@@ -192,7 +192,7 @@
     renderOverlay(); renderSelBox();
   }
 
-  // Linije između povezanih panorama (puna = vrata u oba smjera, isprekidana = samo u jednom)
+  // Linije između povezanih panorama (puna = strelice u oba smjera, isprekidana = samo u jednom)
   function renderLinks(ov) {
     var svg = $('links'); if (!svg) return;
     svg.setAttribute('viewBox', '0 0 ' + view.w + ' ' + view.h);
@@ -223,7 +223,7 @@
     if (placing) h = 'Klikni na plan gdje je slikana „' + esc((scene(placing) || {}).name) + '“ · <a href="#" id="cancelPlace">otkaži</a>';
     else if (!list.length) h = 'Ova etaža još nema panorama — dodaj ih desno (Upload) ili ih prevuci ovdje.';
     else if (un) h = un + (un === 1 ? ' panorama nije' : ' panorame nisu') + ' na rasporedu — prevuci ' + (un === 1 ? 'je' : 'ih') + ' iz liste na plan.';
-    else if (!list.some(function (s) { return doorCount(s.id); })) h = 'Dvaput klikni na tačku (ili ⋯ → Otvori editor) da u panorami nacrtaš vrata ka drugim sobama.';
+    else if (!list.some(function (s) { return doorCount(s.id); })) h = 'Dvaput klikni na tačku (ili ⋯ → Otvori editor) da u panorami postaviš strelice ka drugim panoramama.';
     $('stageHint').innerHTML = h;
     $('stageHint').hidden = !h;
     wrap.classList.toggle('placing', !!placing);
@@ -719,7 +719,7 @@
       var isStart = s.id === T.start_scene_id;
       var nd = doorCount(s.id);
       var sub = (isStart ? '<span class="tag star"><svg><use href="#i-star"/></svg>Početna</span>' : '') +
-        (nd ? '<span class="tag door">🚪 ' + nd + '</span>' : '') +
+        (nd ? '<span class="tag door" title="Strelice i oznake u ovoj panorami">➜ ' + nd + '</span>' : '') +
         (placed ? '<span class="tag">Na rasporedu</span>'
                 : '<span class="tag warn">Nije na rasporedu</span>');
       return '<div class="sc-item' + (s.id === sel ? ' sel' : '') + (placed ? '' : ' unplaced') + (placing === s.id ? ' placing' : '') +
@@ -797,7 +797,7 @@
     var others = T.floors.filter(function (f) { return f.id !== s.floor_id; });
     var pop = $('pop');
     pop.innerHTML =
-      '<button data-m="open"><svg><use href="#i-door"/></svg>Otvori editor (vrata, pogled)</button>' +
+      '<button data-m="open"><svg><use href="#i-door"/></svg>Otvori editor (strelice, pogled)</button>' +
       '<button data-m="rename"><svg><use href="#i-edit"/></svg>Preimenuj</button>' +
       (s.id !== T.start_scene_id ? '<button data-m="start"><svg><use href="#i-star"/></svg>Postavi kao početnu</button>' : '') +
       (s.x != null ? '<button data-m="unplace"><svg><use href="#i-pin"/></svg>Skloni sa rasporeda</button>'

@@ -1,5 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    IGNI 360 prikazivač — Virtuelna tura IGNI (faza 3, 23.10.2026; oznake: ikone, strelica na podu, info kartica)
+   01.12.2026: PREMIUM oznake — 9 animiranih strelica na podu (p-*), natpisi (medaljon, kapsula, tabla, tačka),
+   23 ikone za restorane (r-*), premium boje + boja brenda (IgniPano.setBrand), lokalni fontovi igni-serif/igni-sans.woff
    Čisti WebGL, BEZ biblioteka (nema Three.js, nema CDN-a).
    Koristi ga editor panorame (scena-edit.js), a u fazi 4 i javni pregled ture.
 
@@ -82,7 +84,10 @@
     'tree': 'M12 21v-5M12 3l6 7.5h-3l4 5.5H5l4-5.5H6z'
   };
   var COLORS = { orange: '#ff7a2e', white: '#ffffff', dark: 'rgba(14,16,20,.82)', blue: '#3b82f6', green: '#22c55e',
-                 red: '#ef4444', yellow: '#facc15', purple: '#a855f7' };
+                 red: '#ef4444', yellow: '#facc15', purple: '#a855f7',
+                 /* premium boje (01.12.2026) — rade i na klasičnim oznakama */
+                 gold: '#d6b26e', graphite: '#1c1c20', voli: '#d7141e', bordo: '#8e2338', copper: '#c4753f', rose: '#d9a08b',
+                 emerald: '#1f8a64', navy: '#2b4c8f', sage: '#8a9a63', brand: '#d6b26e' };
   function colorCss(c) { return COLORS[c] || (/^#[0-9a-f]{6}$/i.test(c || '') ? c : COLORS.orange); }
   function isLight(c) {
     if (c === 'dark') return false;
@@ -103,7 +108,7 @@
     var sw = style === 'bare' ? 2.7 : 2.3;
     if (name === 'dot') return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="' + (style === 'bare' ? 7 : 4.5) + '" fill="' + ink + '"/></svg>';
     var fill = (name === 'play') ? ink : 'none';
-    return '<svg viewBox="0 0 24 24"><path d="' + (ICONS[name] || ICONS.info) + '" fill="' + fill + '" stroke="' + ink +
+    return '<svg viewBox="0 0 24 24"><path d="' + (ICONS[name] || RIC[name] || ICONS.info) + '" fill="' + fill + '" stroke="' + ink +
       '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
   // ───────── ANIMIRANE IKONE (hotel / stan): {I} = boja znaka, {C} = boja podloge (izrezi) ─────────
@@ -260,6 +265,7 @@
     'door-s':  { e: 'M4.5 22.5V3a1.5 1.5 0 0 1 1.5-1.5h12A1.5 1.5 0 0 1 19.5 3v19.5zM14.6 10.8a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z' }
   };
   function shapeSvg(name, color) {
+    if (PFLOOR[name]) return '<span class="ipz-tile f" style="' + palStyle(premPal(color)) + '">' + premFloorSvg(name) + '</span>';
     var sh = SHAPES[name] || SHAPES.arrow, col = colorCss(color);
     var edge = color === 'dark' ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.38)';
     var body;
@@ -285,6 +291,273 @@
     var g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
     var a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
     return 'matrix3d(' + [a / B, d / B, 0, g / B, b / B, e / B, 0, h / B, 0, 0, 1, 0, x0, y0, 0, 1].join(',') + ')';
+  }
+
+  // homografija za pravougaonik Bw×Bh (premium natpisi nisu kvadratni)
+  function quadMatrix2(Bw, Bh, p) {
+    var x0 = p[0][0], y0 = p[0][1], x1 = p[1][0], y1 = p[1][1], x2 = p[2][0], y2 = p[2][1], x3 = p[3][0], y3 = p[3][1];
+    var dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    var den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-9) return null;
+    var g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+    var a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+    return 'matrix3d(' + [a / Bw, d / Bw, 0, g / Bw, b / Bh, e / Bh, 0, h / Bh, 0, 0, 1, 0, x0, y0, 0, 1].join(',') + ')';
+  }
+
+  // ═════════════ PREMIUM OZNAKE (01.12.2026) — strelice na podu, natpisi, ikone za restorane ═════════════
+  // folder ovog skripta (fontovi stoje pored njega u /static/)
+  var SCRIPT_BASE = ((document.currentScript && document.currentScript.src) || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+  // palete: c = glavna, c2 = odsjaj, edge = tanka ivica, glass = staklo, icn = boja ikone, txt = tekst, rim = metalni rub,
+  //         ci = znak na punoj boji, plq = podloga table
+  var PLQ_DARK = 'linear-gradient(160deg,rgba(28,22,16,.94),rgba(12,10,8,.94))';
+  function tone(c, hi, lo, ci) {
+    return { c: c, c2: hi, edge: 'rgba(255,248,236,.55)', glass: 'rgba(14,12,11,.6)', icn: hi, txt: '#f7f1e8',
+             rim: 'linear-gradient(140deg,' + hi + ',' + lo + ' 45%,' + hi + ' 72%,' + lo + ')', ci: ci || '#fff', plq: PLQ_DARK };
+  }
+  var PREM_C = {
+    gold: { c: '#d6b26e', c2: '#fbeed0', edge: 'rgba(255,248,230,.6)', glass: 'rgba(16,13,10,.58)', icn: '#e2c387', txt: '#f5efe4',
+            rim: 'linear-gradient(140deg,#f6e7c4,#a8823f 45%,#f1d9a0 70%,#8f6c33)', ci: '#17130e', plq: PLQ_DARK },
+    white: { c: '#f6f3ee', c2: '#ffffff', edge: 'rgba(0,0,0,.35)', glass: 'rgba(18,18,20,.45)', icn: '#ffffff', txt: '#ffffff',
+             rim: 'linear-gradient(140deg,#fff,#cfcac2 50%,#fff)', ci: '#17130e', plq: PLQ_DARK },
+    graphite: { c: '#1c1c20', c2: '#4a4a52', edge: 'rgba(255,255,255,.7)', glass: 'rgba(250,248,244,.74)', icn: '#1c1c20', txt: '#1c1c20',
+                rim: 'linear-gradient(140deg,#3a3a40,#0e0e10 50%,#55555c)', ci: '#ffffff',
+                plq: 'linear-gradient(160deg,rgba(252,250,246,.96),rgba(230,226,218,.96))' },
+    voli: tone('#d7141e', '#ff7a7f', '#8c0a10'),
+    bordo: tone('#8e2338', '#e6a2b0', '#4d0f1c'),
+    copper: tone('#c4753f', '#f6cfae', '#7d3d18', '#2a150a'),
+    rose: tone('#d9a08b', '#fbe3d8', '#9a6250', '#2c1810'),
+    emerald: tone('#1f8a64', '#9fe3c6', '#0b4433'),
+    navy: tone('#2b4c8f', '#b5c8f0', '#13234a'),
+    sage: tone('#8a9a63', '#dfe7c9', '#4e5a34', '#1d2212'),
+    orange: tone('#ff7a2e', '#ffc9a3', '#9a3f0c', '#2a1204')
+  };
+  PREM_C.dark = PREM_C.graphite;
+  // bilo koja boja (#rrggbb, boja brenda, stare boje) → paleta
+  function hexPal(hex) {
+    var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+    var mix = function (t) {
+      return '#' + [r, g, b].map(function (v) { var x = Math.round(v + (255 - v) * t).toString(16); return x.length < 2 ? '0' + x : x; }).join('');
+    };
+    var light = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+    return { c: hex, c2: mix(0.55), edge: 'rgba(255,255,255,.6)', glass: 'rgba(14,12,12,.6)', icn: light ? hex : '#ffffff', txt: '#ffffff',
+             rim: 'linear-gradient(140deg,' + mix(0.6) + ',' + hex + ' 50%,' + mix(0.35) + ')', ci: light ? '#17130e' : '#ffffff', plq: PLQ_DARK };
+  }
+  var BRAND = null, PAL_CACHE = {};
+  function premPal(color) {
+    if (color === 'brand') return BRAND ? hexPal(BRAND) : PREM_C.gold;
+    if (PREM_C[color]) return PREM_C[color];
+    var hx = colorCss(color);
+    if (hx.charAt(0) !== '#') return PREM_C.gold;
+    return PAL_CACHE[hx] || (PAL_CACHE[hx] = hexPal(hx));
+  }
+  function palStyle(p) {
+    return '--c:' + p.c + ';--c2:' + p.c2 + ';--edge:' + p.edge + ';--glass:' + p.glass + ';--icn:' + p.icn + ';--txt:' + p.txt +
+      ';--rim:' + p.rim + ';--ci:' + p.ci + ';--plq:' + p.plq;
+  }
+  function setPalVars(node, p) {
+    ['c', 'c2', 'edge', 'glass', 'icn', 'txt', 'rim', 'ci', 'plq'].forEach(function (k) { node.style.setProperty('--' + k, p[k]); });
+  }
+
+  // ikone za restorane / ugostiteljstvo (24×24, tanka linija)
+  var RIC = {
+    'r-restoran': 'M7 3v5.5a2 2 0 0 0 4 0V3M9 3v18M17.2 3c-1.8 1.2-2.7 3.6-2.7 6.6V13h2.7v8',
+    'r-vino': 'M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.6V20.2M8.6 20.6h6.8',
+    'r-bar': 'M4.5 4.5h15L12 13zM12 13v7.2M8.6 20.6h6.8M15.8 4.5l1.9-2.1M9 7.6h.01',
+    'r-kafa': 'M5 9.5h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.4a2.4 2.4 0 0 1 0 4.8H16M8.8 3.6c0 1.1-.9 1.5-.9 2.6M12.2 3.6c0 1.1-.9 1.5-.9 2.6',
+    'r-terasa': 'M3.2 11.5a8.8 8.8 0 0 1 17.6 0zM12 11.5v9.3M8.6 20.8h6.8M12 2.7v.1',
+    'r-kuhinja': 'M7 14.5a3.8 3.8 0 0 1-.4-7.6 5.4 5.4 0 0 1 10.8 0A3.8 3.8 0 0 1 17 14.5zM7 14.5V20h10v-5.5M7 17.2h10',
+    'r-vip': 'M3.5 8.2l4.2 3.6L12 5l4.3 6.8 4.2-3.6-1.8 9.8H5.3zM5.3 20.6h13.4',
+    'r-wc': 'M12 3.5v17M6.5 5.2a1.5 1.5 0 1 0 0 .01M17.5 5.2a1.5 1.5 0 1 0 0 .01M4.6 9h3.8v5.2h-.9V20H5.5v-5.8h-.9zM17.5 9l2.4 6.4h-1.5V20h-1.8v-4.6h-1.5z',
+    'r-recepcija': 'M4 17h16M5.5 17a6.5 6.5 0 0 1 13 0M12 10.5V8.6M10.2 8.2h3.6M3 20.2h18',
+    'r-meni': 'M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5zM6.6 8.2h2.4M15 8.2h2.4M6.6 11.2h2.4M15 11.2h2.4',
+    'r-djeca': 'M12 3a5.4 5.4 0 0 1 5.4 5.4c0 3.6-2.9 6.4-5.4 6.4S6.6 12 6.6 8.4A5.4 5.4 0 0 1 12 3zM11 14.8l1 1.4 1-1.4M12 16.2c-.8 1.5.8 2.6 0 4.6',
+    'r-parking': 'M7 3.5h10a3.5 3.5 0 0 1 3.5 3.5v10a3.5 3.5 0 0 1-3.5 3.5H7A3.5 3.5 0 0 1 3.5 17V7A3.5 3.5 0 0 1 7 3.5zM10 16.6V7.8h3a2.6 2.6 0 0 1 0 5.2h-3',
+    'r-ulaz': 'M10 4.5h8.5v15H10M3.5 12h10M10.5 9l3 3-3 3',
+    'r-izlaz': 'M14 4.5H5.5v15H14M10 12h10M17 9l3 3-3 3',
+    'r-lift': 'M5 3.5h14v17H5zM8.6 10.2l2-2.5 2 2.5M11.4 13.8l2 2.5 2-2.5',
+    'r-stepenice': 'M3.5 19.5h4v-4h4v-4h4v-4h5',
+    'r-info': 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 10.8v5.8M12 7.6v.1',
+    'r-muzika': 'M9 18V5.6l11-2.1V16M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0zM20 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z',
+    'r-proslava': 'M4 20.6h16M5 20.6v-7h14v7M5 16.6c2.3 1.4 4.7 1.4 7 0s4.7-1.4 7 0M12 13.6V10.2M12 7.4c-.9-.8-.9-1.9 0-3 .9 1.1.9 2.2 0 3z',
+    'r-rostilj': 'M12 21a6 6 0 0 0 6-6c0-4-3.5-5.5-3.5-9.5C12 7 10.5 9 10.5 11.2 9.2 10.6 8.6 9.4 8.6 8.2 6.9 10 6 12.4 6 15a6 6 0 0 0 6 6z',
+    'r-desert': 'M8 10.5h8L12 21zM7.5 10.5a4.5 4.5 0 0 1 9 0M12 3.5v1.5',
+    'r-pogled': 'M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 6.5V4.5M5.6 9.6 4.2 8.2M18.4 9.6l1.4-1.4M3 14.5h1.5M19.5 14.5H21',
+    'r-wifi': 'M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0M12 19v.1'
+  };
+  function premIcon(name, ink, w) {
+    var d = RIC[name] || ICONS[name];
+    if (d == null || name === 'dot') d = name === 'dot' ? 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z' : RIC['r-info'];
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + (ink || 'var(--icn)') +
+      '" stroke-width="' + (w || 1.6) + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+
+  // strelice na podu (pogled odozgo, naprijed = gore, 100×100); k = koliko su veće od starih
+  var PUID = 0;
+  var PFLOOR = {
+    'p-aura': { k: 1.45, f: function (u) {
+      return '<defs><radialGradient id="' + u + 'g"><stop offset="0" stop-color="var(--c)" stop-opacity=".55"/><stop offset=".6" stop-color="var(--c)" stop-opacity=".12"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></radialGradient>' +
+        '<linearGradient id="' + u + 'a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c2)"/><stop offset="1" stop-color="var(--c)"/></linearGradient></defs>' +
+        '<circle class="bre" cx="50" cy="50" r="49" fill="url(#' + u + 'g)"/>' +
+        '<circle cx="50" cy="50" r="31" fill="var(--glass)" stroke="var(--edge)" stroke-width="1.4"/>' +
+        '<circle class="rip" cx="50" cy="50" r="31" fill="none" stroke="var(--c)" stroke-width="2.2"/>' +
+        '<circle class="rip d2" cx="50" cy="50" r="31" fill="none" stroke="var(--c)" stroke-width="2.2"/>' +
+        '<path d="M50 29.5l15.5 24.5-15.5-7-15.5 7z" fill="url(#' + u + 'a)" stroke="var(--edge)" stroke-width=".8" stroke-linejoin="round"/>';
+    } },
+    'p-komet': { k: 1.15, f: function (u) {
+      var sh = 'M50 6l17 26H57.5L54 92h-8l-3.5-60H33z';
+      return '<defs><linearGradient id="' + u + 'b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c2)"/><stop offset=".35" stop-color="var(--c)"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient>' +
+        '<linearGradient id="' + u + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+        '<clipPath id="' + u + 'c"><path d="' + sh + '"/></clipPath></defs>' +
+        '<path d="' + sh + '" fill="var(--c)" opacity=".28" transform="translate(0 2)" style="filter:blur(3px)"/>' +
+        '<path d="' + sh + '" fill="url(#' + u + 'b)" stroke="var(--edge)" stroke-width=".7" stroke-linejoin="round"/>' +
+        '<g clip-path="url(#' + u + 'c)"><rect class="sweep" x="30" y="20" width="40" height="26" fill="url(#' + u + 's)"/></g>';
+    } },
+    'p-kaskada': { k: 1.1, f: function () {
+      var ch = function (y, i) {
+        return '<path class="seq" style="animation-delay:' + (i * 0.3).toFixed(1) + 's" d="M28 ' + (y + 14) + 'L50 ' + y + 'l22 14" fill="none" stroke="var(--c)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>';
+      };
+      return '<ellipse cx="50" cy="52" rx="30" ry="44" fill="var(--glass)" opacity=".55"/>' +
+        '<ellipse cx="50" cy="52" rx="30" ry="44" fill="none" stroke="var(--edge)" stroke-width=".9" opacity=".7"/>' + ch(66, 0) + ch(45, 1) + ch(24, 2);
+    } },
+    'p-orbita': { k: 1.3, f: function (u) {
+      return '<defs><linearGradient id="' + u + 'o" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--c)" stop-opacity="0"/><stop offset="1" stop-color="var(--c2)"/></linearGradient></defs>' +
+        '<circle cx="50" cy="50" r="34" fill="var(--glass)" opacity=".7"/>' +
+        '<circle cx="50" cy="50" r="34" fill="none" stroke="var(--edge)" stroke-width="1.2" opacity=".6"/>' +
+        '<g class="spin"><path d="M50 16a34 34 0 0 1 34 34" fill="none" stroke="url(#' + u + 'o)" stroke-width="4" stroke-linecap="round"/><circle cx="84" cy="50" r="3.2" fill="var(--c2)"/></g>' +
+        '<path d="M50 4l9 11H41z" fill="var(--c)"/>' +
+        '<path d="M50 33l12 19-12-5.5L38 52z" fill="var(--c)" stroke="var(--edge)" stroke-width=".7" stroke-linejoin="round"/>';
+    } },
+    'p-staza': { k: 1.15, f: function () {
+      var dot = function (y, r, i) { return '<circle class="seq" style="animation-delay:' + (i * 0.22).toFixed(2) + 's" cx="50" cy="' + y + '" r="' + r + '" fill="var(--c)"/>'; };
+      return '<path d="M50 90V30" stroke="var(--edge)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".6"/>' +
+        dot(90, 3.2, 0) + dot(76, 3.8, 1) + dot(62, 4.4, 2) + dot(48, 5, 3) +
+        '<path class="seq" style="animation-delay:.88s" d="M50 10l15 22-15-6.5L35 32z" fill="var(--c)" stroke="var(--edge)" stroke-width=".8" stroke-linejoin="round"/>';
+    } },
+    'p-linija': { k: 1.1, f: function () {
+      var a = 'M50 8l24 28H60v52H40V36H26z';
+      return '<path class="glow" d="' + a + '" fill="none" stroke="var(--c)" stroke-width="7" stroke-linejoin="round" opacity=".35" style="filter:blur(3px)"/>' +
+        '<path d="' + a + '" fill="var(--glass)" fill-opacity=".35" stroke="var(--c)" stroke-width="2.2" stroke-linejoin="round"/>' +
+        '<path d="M50 15.5l16 18.7H56v47.6H44V34.2H34z" fill="none" stroke="var(--c2)" stroke-width=".8" stroke-linejoin="round" opacity=".8"/>';
+    } },
+    'p-krug': { k: 1.35, f: function () {
+      return '<circle class="rip" cx="50" cy="50" r="40" fill="none" stroke="var(--c)" stroke-width="1.6"/>' +
+        '<circle class="rip d2" cx="50" cy="50" r="40" fill="none" stroke="var(--c)" stroke-width="1.6"/>' +
+        '<circle cx="50" cy="50" r="30" fill="var(--glass)" stroke="var(--edge)" stroke-width="1.2"/>' +
+        '<circle cx="50" cy="50" r="22" fill="none" stroke="var(--c)" stroke-width="3"/>' +
+        '<circle class="bre" cx="50" cy="50" r="7" fill="var(--c2)"/>';
+    } },
+    'p-skret': { k: 1.1, f: function (u) {
+      return '<defs><linearGradient id="' + u + 't" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--c)" stop-opacity=".15"/><stop offset=".55" stop-color="var(--c)"/><stop offset="1" stop-color="var(--c2)"/></linearGradient></defs>' +
+        '<path d="M38 92V50a18 18 0 0 1 18-18h8V18l24 24-24 24V52h-8a2 2 0 0 0-2 2v38z" fill="url(#' + u + 't)" stroke="var(--edge)" stroke-width=".8" stroke-linejoin="round"/>';
+    } },
+    'p-skret-l': { k: 1.1, f: function (u) { return '<g transform="matrix(-1 0 0 1 100 0)">' + PFLOOR['p-skret'].f(u) + '</g>'; } }
+  };
+  function premFloorSvg(name) {
+    var pf = PFLOOR[name] || PFLOOR['p-aura'];
+    return '<svg class="ipm" viewBox="0 0 100 100" aria-hidden="true">' + pf.f('ipm' + (++PUID)) + '</svg>';
+  }
+  // premium natpisi (vrsta „icon“, style = p-med | p-pill | p-plq | p-dot)
+  var PSTYLES = { 'p-med': 1, 'p-pill': 1, 'p-plq': 1, 'p-dot': 1 };
+  var escT = function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); };
+  function premSignHtml(style, icon, label, sub, action) {
+    if (style === 'p-dot') return '<div class="ipz-dot"></div>';
+    if (style === 'p-pill') {
+      var em = sub != null && sub !== '' ? sub : ({ scene: 'Dalje', info: 'Info', url: 'Link' }[action || 'scene'] || '');
+      var ar = action === 'url' ? 'M7 17L17 7M9 7h8v8' : (action === 'info' || action === 'none' ? '' : 'M5 12h14M13 6l6 6-6 6');
+      return '<div class="ipz-pill"><span class="ci">' + premIcon(icon, 'var(--ci)', 1.8) + '</span><span class="tx">' +
+        (em ? '<em>' + escT(em) + '</em>' : '') + '<b>' + escT(label || 'Dalje') + '</b></span>' +
+        (ar ? '<svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ar + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') + '</div>';
+    }
+    if (style === 'p-plq') return '<div class="ipz-plq">' + premIcon(icon, 'var(--c)') + '<b>' + escT(label || 'Naziv') + '</b>' + (sub ? '<small>' + escT(sub) + '</small>' : '') + '</div>';
+    return '<div class="ipz-med">' + premIcon(icon) + '</div>';
+  }
+  // za sličice u editoru (van panorame): kompletan znak sa paletom
+  function premTile(kind, name, color, opt) {
+    opt = opt || {};
+    var st = palStyle(premPal(color));
+    if (kind === 'floor') return '<span class="ipz-tile f" style="' + st + '">' + premFloorSvg(name) + '</span>';
+    return '<span class="ipz-tile s ps-' + name + '" style="' + st + '">' + premSignHtml(name, opt.icon || 'r-restoran', opt.label, opt.sub, opt.action) + '</span>';
+  }
+  var PREM_CSS = [
+    '@font-face{font-family:"IgniSerif";src:url("' + SCRIPT_BASE + 'igni-serif.woff") format("woff");font-weight:500 700;font-style:normal;font-display:swap}',
+    '@font-face{font-family:"IgniSans";src:url("' + SCRIPT_BASE + 'igni-sans.woff") format("woff");font-weight:500 800;font-style:normal;font-display:swap}',
+    '.ipm{width:100%;height:100%;display:block;overflow:visible}',
+    '.ipm .bre{animation:ipmBreath 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}',
+    '.ipm .rip{animation:ipmRipple 3.2s cubic-bezier(.2,.7,.3,1) infinite;transform-box:fill-box;transform-origin:center}',
+    '.ipm .rip.d2{animation-delay:1.6s}',
+    '.ipm .seq{animation:ipmSeq 1.8s ease-in-out infinite}',
+    '.ipm .spin{animation:ipmSpin 3.4s linear infinite;transform-box:view-box;transform-origin:50px 50px}',
+    '.ipm .sweep{animation:ipmSweep 2.6s cubic-bezier(.45,0,.2,1) infinite}',
+    '.ipm .glow{animation:ipmGlow 2.8s ease-in-out infinite}',
+    '@keyframes ipmBreath{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}',
+    '@keyframes ipmRipple{0%{opacity:.85;transform:scale(.72)}100%{opacity:0;transform:scale(1.38)}}',
+    '@keyframes ipmSeq{0%,100%{opacity:.18}35%{opacity:1}70%{opacity:.18}}',
+    '@keyframes ipmSpin{to{transform:rotate(360deg)}}',
+    '@keyframes ipmSweep{0%{transform:translateY(70px)}60%,100%{transform:translateY(-70px)}}',
+    '@keyframes ipmGlow{0%,100%{opacity:.45}50%{opacity:1}}',
+    /* natpisi */
+    '.ipz-med,.ipz-pill,.ipz-plq,.ipz-dot{font-family:"IgniSans",system-ui,-apple-system,"Segoe UI",sans-serif;box-sizing:border-box}',
+    '.ipz-med{position:relative;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--glass);backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2);box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.18)}',
+    '.ipz-med::before,.ipz-pill::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.6px;background:var(--rim);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}',
+    '.ipz-pill::before{padding:1.4px}',
+    '.ipz-med::after{content:"";position:absolute;inset:-1px;border-radius:50%;border:1.5px solid var(--c);opacity:0;animation:ipzRing 3s cubic-bezier(.2,.7,.3,1) infinite;pointer-events:none}',
+    '.ipz-med svg{width:30px;height:30px;display:block}',
+    '@keyframes ipzRing{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.55)}}',
+    '.ipz-pill{position:relative;display:inline-flex;align-items:center;gap:10px;padding:6px 16px 6px 6px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);color:var(--txt);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.16);white-space:nowrap}',
+    '.ipz-pill .ci{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--c);flex:none}',
+    '.ipz-pill .ci svg{width:20px;height:20px;display:block}',
+    '.ipz-pill .tx{display:block;text-align:left}',
+    '.ipz-pill b{display:block;font-family:"IgniSerif","Cormorant Garamond",Georgia,"Times New Roman",serif;font-size:21px;font-weight:600;letter-spacing:.01em;line-height:1.15}',
+    '.ipz-pill em{font-style:normal;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--c);display:block;font-weight:700;margin-bottom:-2px;line-height:1.3}',
+    '.ipz-pill .ar{width:18px;height:18px;margin-left:2px;animation:ipzNudge 2.2s ease-in-out infinite;flex:none}',
+    '@keyframes ipzNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}',
+    '.ipz-plq{position:relative;width:190px;padding:16px 16px 14px;border-radius:6px;background:var(--plq);color:var(--txt);text-align:center;box-shadow:0 16px 36px rgba(0,0,0,.5)}',
+    '.ipz-plq::before{content:"";position:absolute;inset:5px;border:1px solid var(--c);border-radius:3px;opacity:.75;pointer-events:none}',
+    '.ipz-plq svg{width:26px;height:26px;display:block;margin:0 auto}',
+    '.ipz-plq b{display:block;font-family:"IgniSerif","Cormorant Garamond",Georgia,"Times New Roman",serif;font-size:24px;font-weight:600;line-height:1.1;margin-top:6px;overflow-wrap:anywhere}',
+    '.ipz-plq small{display:block;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--c);margin-top:4px;font-weight:700}',
+    '.ipz-dot{position:relative;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--c) 55%,var(--c));background:radial-gradient(circle at 35% 30%,#fff,var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000));box-shadow:0 0 0 4px rgba(255,255,255,.16),0 0 22px var(--c)}',
+    '.ipz-dot::before,.ipz-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--c);animation:ipzRing 2.8s cubic-bezier(.2,.7,.3,1) infinite;pointer-events:none}',
+    '.ipz-dot::after{animation-delay:1.4s}',
+    /* sličice u editoru */
+    '.ipz-tile{display:grid;place-items:center;width:100%;height:100%}',
+    '.ipz-tile.f .ipm{width:86%;height:86%}',
+    /* u panorami */
+    '.ipv .prem.k-icon .ipv-ico-m{width:auto;height:auto}',
+    '.ipv .prem.k-icon .ipv-ico-b{width:max-content;height:auto;display:block;border-radius:0;background:none;border:0;box-shadow:none}',
+    '.ipv .prem.k-icon.ps-p-dot .ipv-ico-b{padding:7px}',
+    '.ipv .prem .ipz-med svg{width:30px;height:30px}.ipv .prem .ipz-pill .ci svg{width:20px;height:20px}',
+    '.ipv .prem .ipz-pill svg.ar{width:18px;height:18px}.ipv .prem .ipz-plq svg{width:26px;height:26px}',
+    '.ipv .prem.k-floor .ipv-ico-b{filter:drop-shadow(0 2px 2px rgba(0,0,0,.22))}',
+    '.ipv .prem.mnt .ipz-med,.ipv .prem.mnt .ipz-pill{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--glass);background:color-mix(in srgb,var(--glass) 72%,#000 28%)}',
+    '.ipv .prem.k-icon:hover .ipv-ico-b{scale:1.05}',
+    '.ipv .prem.k-floor:hover .ipv-ico-b{scale:1.08;filter:brightness(1.18) drop-shadow(0 0 6px var(--c))}',
+    '.ipv .prem.k-icon:hover .ipz-med,.ipv .prem.k-icon:hover .ipz-pill{box-shadow:0 12px 34px rgba(0,0,0,.5),0 0 0 4px rgba(255,255,255,.08),0 0 24px var(--c)}',
+    '.ipv .prem .ipv-ico-l{padding:5px 11px;font:700 10.5px/1.25 "IgniSans",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--txt);background:rgba(10,8,6,.62);box-shadow:0 6px 18px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1)}',
+    '.ipv .prem.c-graphite .ipv-ico-l,.ipv .prem.c-dark .ipv-ico-l{background:rgba(250,248,244,.85);border-color:rgba(0,0,0,.08)}',
+    '.ipv .ps-p-pill .ipv-ico-l,.ipv .ps-p-plq .ipv-ico-l{display:none!important}',
+    '.ipv.edit .prem.k-icon.sel .ipv-ico-b{outline:0;filter:drop-shadow(0 0 2px #ffb36b) drop-shadow(0 0 6px #ffb36b)}',
+    '.ipv.edit .prem.k-icon.broken .ipv-ico-b{outline:0;filter:drop-shadow(0 0 2px #ff5f5f) drop-shadow(0 0 5px #ff5f5f)}',
+    /* animacija isključena */
+    '.a-still .ipm *,.a-still .ipz-pill .ar,.a-still .ipz-med::after,.a-still .ipz-dot::before,.a-still .ipz-dot::after{animation:none!important}',
+    '.a-still .ipz-med::after{opacity:0}',
+    /* premium info kartica */
+    '.ipv .ipv-card.prem{background:var(--plq);color:var(--txt);border:0;border-radius:10px;padding:22px 22px 18px;box-shadow:0 22px 60px rgba(0,0,0,.55)}',
+    '.ipv .ipv-card.prem::before{content:"";position:absolute;inset:6px;border:1px solid var(--c);border-radius:6px;opacity:.6;pointer-events:none}',
+    '.ipv .ipv-card.prem h4{font:600 27px/1.1 "IgniSerif","Cormorant Garamond",Georgia,serif;letter-spacing:.005em;margin:0 34px 8px 0}',
+    '.ipv .ipv-card.prem h4::after{content:"";display:block;width:38px;height:1.5px;background:var(--c);margin-top:10px}',
+    '.ipv .ipv-card.prem p{font:500 14.5px/1.6 "IgniSans",system-ui,sans-serif;color:var(--txt);opacity:.82}',
+    '.ipv .ipv-card.prem a{background:var(--c);color:var(--ci);border-radius:999px;font:700 12px/1 "IgniSans",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:11px 16px}',
+    '.ipv .ipv-card.prem button{color:var(--txt);background:rgba(127,127,127,.16)}',
+    '@media (prefers-reduced-motion:reduce){.ipm *,.ipz-pill .ar,.ipz-med::after,.ipz-dot::before,.ipz-dot::after{animation-duration:8s!important}}'
+  ].join('\n');
+  // fontovi stižu malo kasnije — tada se natpisi izmjere ponovo
+  var FONT_V = 0, LIVE = [];
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { FONT_V++; LIVE.forEach(function (f) { f(); }); });
+  function setBrand(hex) {
+    BRAND = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : null;
+    COLORS.brand = BRAND || '#d6b26e';
+    LIVE.forEach(function (f) { f(); });
   }
 
   // ───────── stil (ubaci se jednom) ─────────
@@ -432,7 +705,7 @@
   ].join('\n');
   function injectCss() {
     if (document.getElementById('ipv-css')) return;
-    var s = document.createElement('style'); s.id = 'ipv-css'; s.textContent = CSS + '\n' + ANIM_CSS;
+    var s = document.createElement('style'); s.id = 'ipv-css'; s.textContent = CSS + '\n' + ANIM_CSS + '\n' + PREM_CSS;
     document.head.appendChild(s);
   }
 
@@ -655,37 +928,65 @@
       }
       m = e.firstChild; b = m.lastChild; l = e.lastChild;
       var fk = h.kind === 'floor';
-      var mount = h.mount || (fk ? 'floor' : 'float'), style = fk ? 'bare' : (h.style || 'badge');
-      var icon = fk ? (SHAPES[h.icon] ? h.icon : 'arrow') : (h.icon || 'info'), anim = h.anim || 'none', scale = h.scale || 1, rot = h.rot || 0;
-      var key = (fk ? 'S' : 'I') + icon + '|' + h.color + '|' + style;
+      var mount = h.mount || (fk ? 'floor' : 'float');
+      var pf = fk && PFLOOR[h.icon] ? PFLOOR[h.icon] : null;                 // premium strelica na podu
+      var ps = !fk && PSTYLES[h.style] ? h.style : null;                      // premium natpis
+      var prem = !!(pf || ps);
+      var style = fk ? 'bare' : (h.style || 'badge');
+      var icon = fk ? (SHAPES[h.icon] || pf ? h.icon : 'arrow') : (h.icon || 'info'), anim = h.anim || 'none', scale = h.scale || 1, rot = h.rot || 0;
+      var key = (fk ? 'S' : 'I') + icon + '|' + h.color + '|' + style + (prem ? '|' + (BRAND || '') + '|' + (ps ? (h.label || '') + '|' + (h.sub || '') + '|' + (h.action || '') : '') : '');
       if (b._key !== key) {
-        b._key = key;
-        if (fk) { var sv = shapeSvg(icon, h.color); b.innerHTML = sv + '<i class="gh g1">' + sv + '</i><i class="gh g2">' + sv + '</i>'; }
+        b._key = key; b._sz = null;
+        if (pf) b.innerHTML = premFloorSvg(icon);
+        else if (ps) b.innerHTML = premSignHtml(ps, icon, h.label, h.sub, h.action);
+        else if (fk) { var sv = shapeSvg(icon, h.color); b.innerHTML = sv + '<i class="gh g1">' + sv + '</i><i class="gh g2">' + sv + '</i>'; }
         else b.innerHTML = iconSvg(icon, h.color, style);
         b.style.setProperty('--c', colorCss(h.color));
+        if (prem) setPalVars(e, premPal(h.color));
       }
       e.className = 'ipv-ico k-' + (fk ? 'floor' : 'icon') + ' i-' + icon + ' c-' + (COLORS[h.color] ? h.color : 'x') + ' s-' + style +
         ' a-' + anim + ' m-' + mount + (mount !== 'float' ? ' mnt' : '') + (h.labelAlways ? ' lab' : '') +
+        (prem ? ' prem' + (ps ? ' ps-' + ps : '') : '') +
         (h.id === S.selected ? ' sel' : '') + (h.cls ? ' ' + h.cls : '');
       m.style.opacity = h.opacity != null ? h.opacity : 1;
       if (l.textContent !== (h.label || '')) l.textContent = h.label || '';
       l.style.display = h.label ? '' : 'none';
       var hide = function () { e.style.display = 'none'; };
-      var px0 = fk ? 46 : 40;
       var q = h.points && h.points[0]; if (!q) return hide();
       var w = mv(S.R, dirOf(q[0], q[1])), lab;
+      // premium natpis: prirodna veličina (px) se izmjeri jednom
+      var bw = 100, bh = 100;
+      if (ps) {
+        if (!b._sz || b._szv !== FONT_V) {
+          var wasHidden = e.style.display === 'none'; e.style.display = '';
+          m.style.transform = 'none'; m.style.width = m.style.height = '';
+          b._sz = [Math.max(10, b.offsetWidth), Math.max(10, b.offsetHeight)]; b._szv = FONT_V;
+          if (wasHidden) e.style.display = 'none';
+        }
+        bw = b._sz[0]; bh = b._sz[1];
+      }
       if (mount === 'float') {
         var c0 = toCam(w, C); if (c0[2] < 0.05) return hide();
-        var sp = proj(c0, C), px = px0 * scale;
-        if (sp[0] < -120 || sp[0] > S.W + 120 || sp[1] < -120 || sp[1] > S.H + 120) return hide();
-        m.style.width = m.style.height = px + 'px';
+        var sp = proj(c0, C);
+        if (sp[0] < -160 || sp[0] > S.W + 160 || sp[1] < -160 || sp[1] > S.H + 160) return hide();
         m.style.setProperty('--bw', '2px'); m.style.setProperty('--ow', '3px');
-        m.style.transform = 'translate(' + (sp[0] - px / 2).toFixed(1) + 'px,' + (sp[1] - px / 2).toFixed(1) + 'px)';
-        if (b.firstChild) b.firstChild.style.transform = (!fk && rot) ? 'rotate(' + rot + 'deg)' : '';
-        b.style.rotate = (fk && rot) ? rot + 'deg' : '';
-        lab = [sp[0], sp[1] + px / 2 + 7];
+        if (ps) {
+          b.style.transform = '';
+          m.style.width = bw + 'px'; m.style.height = bh + 'px';
+          m.style.transform = 'translate(' + (sp[0] - bw * scale / 2).toFixed(1) + 'px,' + (sp[1] - bh * scale / 2).toFixed(1) + 'px) scale(' + scale + ')';
+          if (b.firstChild) b.firstChild.style.transform = '';
+          b.style.rotate = '';
+          lab = [sp[0], sp[1] + bh * scale / 2 + 6];
+        } else {
+          var px = (fk ? 46 : 40) * scale * (pf ? pf.k : 1);
+          m.style.width = m.style.height = px + 'px';
+          m.style.transform = 'translate(' + (sp[0] - px / 2).toFixed(1) + 'px,' + (sp[1] - px / 2).toFixed(1) + 'px)';
+          if (b.firstChild) b.firstChild.style.transform = (!fk && rot) ? 'rotate(' + rot + 'deg)' : '';
+          b.style.rotate = (fk && rot) ? rot + 'deg' : '';
+          lab = [sp[0], sp[1] + px / 2 + 7];
+        }
       } else {
-        var P, Rv, Uv, H;
+        var P, Rv, Uv, HW, HH;
         if (mount === 'floor') {
           if (w[1] > -0.06) return hide();                      // iznad horizonta nema poda
           var t = -1 / w[1]; P = [w[0] * t, -1, w[2] * t];
@@ -693,19 +994,22 @@
           var ra = rot * D2R, ca = Math.cos(ra), sa = Math.sin(ra);
           var Fx = fx * ca - fz * sa, Fz = fx * sa + fz * ca;
           Uv = [Fx, 0, Fz]; Rv = [-Fz, 0, Fx];
-          H = (fk ? 0.3 : 0.17) * scale * Math.min(1.6, Math.max(0.7, hl / 2.2));
+          var dk = Math.min(1.6, Math.max(0.7, hl / 2.2));
+          if (ps) { HW = bw / 2 * 0.0062 * scale * dk; HH = bh / 2 * 0.0062 * scale * dk; }
+          else HW = HH = (fk ? 0.3 : 0.17) * scale * dk * (pf ? pf.k : 1);
         } else {                                                // na zidu
           P = w;
           var nl = Math.sqrt(w[0] * w[0] + w[2] * w[2]), n0 = nl > 1e-3 ? [-w[0] / nl, 0, -w[2] / nl] : [0, 0, 1];
           var wa = (h.wall || 0) * D2R, cw = Math.cos(wa), sw = Math.sin(wa);
           var n = [cw * n0[0] + sw * n0[2], 0, -sw * n0[0] + cw * n0[2]];
-          var R0 = [n[2], 0, -n[0]], U0 = [0, 1, 0], rr = rot * D2R, cr = Math.cos(rr), sr = Math.sin(rr);
+          var R0 = [n[2], 0, -n[0]], U0 = [0, 1, 0], rr = (ps ? 0 : rot) * D2R, cr = Math.cos(rr), sr = Math.sin(rr);
           Rv = [cr * R0[0] - sr * U0[0], cr * R0[1] - sr * U0[1], cr * R0[2] - sr * U0[2]];
           Uv = [cr * U0[0] + sr * R0[0], cr * U0[1] + sr * R0[1], cr * U0[2] + sr * R0[2]];
-          H = (fk ? 0.04 : 0.033) * scale;
+          if (ps) { HW = bw / 2 * 0.001 * scale; HH = bh / 2 * 0.001 * scale; }
+          else HW = HH = (fk ? 0.04 : 0.033) * scale * (pf ? pf.k : 1);
         }
         var corner = function (su, sv) {
-          return [P[0] + (su * Rv[0] + sv * Uv[0]) * H, P[1] + (su * Rv[1] + sv * Uv[1]) * H, P[2] + (su * Rv[2] + sv * Uv[2]) * H];
+          return [P[0] + su * Rv[0] * HW + sv * Uv[0] * HH, P[1] + su * Rv[1] * HW + sv * Uv[1] * HH, P[2] + su * Rv[2] * HW + sv * Uv[2] * HH];
         };
         var cs = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)], scr = [], maxY = -1e9;
         for (var i = 0; i < 4; i++) {
@@ -714,12 +1018,22 @@
         }
         var cP = toCam(P, C), spP = proj(cP, C);
         if (spP[0] < -300 || spP[0] > S.W + 300 || spP[1] < -300 || spP[1] > S.H + 300) return hide();
-        var M = quadMatrix(100, scr); if (!M) return hide();
-        m.style.width = m.style.height = '100px';
-        m.style.setProperty('--bw', '5px'); m.style.setProperty('--ow', '6px');
+        // OŠTRINA: browser iscrta oznaku u njenoj veličini (px), pa je tek onda razvuče u perspektivu.
+        // Kad je oznaka blizu kamere razvuče se 3–5×, pa se vide pikseli → crtamo je u većoj osnovi (K = 1, 2, 4, 8).
+        var side = 0;
+        for (var si = 0; si < 4; si++) side = Math.max(side, Math.hypot(scr[si][0] - scr[(si + 1) % 4][0], scr[si][1] - scr[(si + 1) % 4][1]));
+        var need = side * Math.min(2, window.devicePixelRatio || 1) / Math.max(bw, bh), K = b._K || 1;
+        if (K < need || K > need * 4) { K = 1; while (K < need && K < 8) K *= 2; }
+        K = Math.max(1, Math.min(K, Math.floor(1600 / Math.max(bw, bh)) || 1));
+        b._K = K;
+        var BW = bw * K, BH = bh * K;
+        var M = quadMatrix2(BW, BH, scr); if (!M) return hide();
+        m.style.width = BW + 'px'; m.style.height = BH + 'px';
+        m.style.setProperty('--bw', (5 * K) + 'px'); m.style.setProperty('--ow', (6 * K) + 'px');
         m.style.transform = M;
         if (b.firstChild) b.firstChild.style.transform = '';
         b.style.rotate = '';
+        if (ps) { b.style.transformOrigin = '0 0'; b.style.transform = K > 1 ? 'scale(' + K + ')' : ''; }
         lab = [spP[0], maxY + 7];
       }
       e.style.display = '';
@@ -1092,6 +1406,9 @@
     }
 
     // posmatraj veličinu
+    // boja brenda / fontovi se promijenili → oznake se iscrtaju ponovo
+    var live = function () { S.hotspots.forEach(function (h) { if (h._ico) h._ico.firstChild.lastChild._key = null; }); request(); };
+    LIVE.push(live);
     var ro = window.ResizeObserver ? new ResizeObserver(resize) : null;
     if (ro) ro.observe(el); else window.addEventListener('resize', resize);
     resize();
@@ -1110,6 +1427,7 @@
                    mount: h.mount || 'float', scale: h.scale || ({ s: 0.75, m: 1, l: 1.3 }[h.size] || 1), wall: h.wall || 0,
                    anim: h.anim || 'none', style: h.style || 'badge', opacity: h.opacity != null ? h.opacity : 1,
                    doorStyle: (h.kind || 'door') === 'door' && h.opacityH != null, opacityH: h.opacityH, edge: h.edge || 'hover',
+                   sub: h.sub || '', action: h.action || 'scene',
                    _path: o._path, _lab: o._lab, _ico: o._ico };
         });
         request();
@@ -1128,7 +1446,8 @@
       showInfo: function (o) {
         var old = el.querySelector('.ipv-card'); if (old) old.remove();
         if (!o) return;
-        var c = document.createElement('div'); c.className = 'ipv-card';
+        var c = document.createElement('div'); c.className = 'ipv-card' + (o.prem ? ' prem' : '');
+        if (o.prem) setPalVars(c, premPal(o.color));
         var escH = function (x) { return String(x || '').replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); };
         c.innerHTML = '<button aria-label="Zatvori">×</button>' + (o.title ? '<h4>' + escH(o.title) + '</h4>' : '') +
           (o.text ? '<p>' + escH(o.text) + '</p>' : '') +
@@ -1142,7 +1461,7 @@
       worldToPano: function (yaw, pitch) { var ll = lonLatOf(mtv(S.R, dirOf(yaw, pitch))); return { lon: ll[0], lat: ll[1] }; },
       on: function (name, fn) { (S.listeners[name] = S.listeners[name] || []).push(fn); },
       refresh: request, resize: resize,
-      destroy: function () { if (ro) ro.disconnect(); cancelAnimationFrame(S.raf); el.innerHTML = ''; }
+      destroy: function () { if (ro) ro.disconnect(); cancelAnimationFrame(S.raf); el.innerHTML = ''; var i = LIVE.indexOf(live); if (i >= 0) LIVE.splice(i, 1); }
     };
   }
 
@@ -1154,5 +1473,9 @@
   }
 
   global.IgniPano = { create: create, polygonCenter: polygonCenter, wrap: wrapLon, FOV_DEF: FOV_DEF,
-                      ICONS: ICONS, ANIM_ICONS: ANIM_ICONS, COLORS: COLORS, iconSvg: iconSvg, colorCss: colorCss, SHAPES: SHAPES, shapeSvg: shapeSvg };
+                      ICONS: ICONS, ANIM_ICONS: ANIM_ICONS, COLORS: COLORS, iconSvg: iconSvg, colorCss: colorCss, SHAPES: SHAPES, shapeSvg: shapeSvg,
+                      /* premium (01.12.2026) */
+                      RIC: RIC, PFLOOR: PFLOOR, PSTYLES: PSTYLES, PREM_C: PREM_C, premTile: premTile, premPal: premPal, setBrand: setBrand,
+                      getBrand: function () { return BRAND; }, injectCss: injectCss,
+                      isPrem: function (h) { return !!(h && ((h.kind === 'floor' && PFLOOR[h.icon]) || (h.kind === 'icon' && PSTYLES[h.style]))); } };
 })(window);

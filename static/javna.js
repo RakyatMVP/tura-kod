@@ -50,7 +50,8 @@
             .map(function (h) {
               return { id: h.id, kind: h.kind || 'door', points: h.points, label: h.label, icon: h.icon, color: h.color,
                        size: h.size, labelAlways: h.label_always, rot: h.rot, mount: h.mount, scale: h.scale,
-                       wall: h.wall, anim: h.anim, style: h.style, opacity: h.opacity, opacityH: h.opacity_h, edge: h.edge };
+                       wall: h.wall, anim: h.anim, style: h.style, opacity: h.opacity, opacityH: h.opacity_h, edge: h.edge,
+                       sub: h.sub, action: h.action };
             }));
           preloadNeighbours(s);
         });
@@ -88,7 +89,7 @@
     var a = isNav(h) ? 'scene' : h.action;
     if (a === 'scene') return goThrough(h);
     stopSpin();
-    if (a === 'info') V.showInfo({ title: h.label, text: h.info });
+    if (a === 'info') V.showInfo({ title: h.label, text: h.info, prem: IgniPano.isPrem(h), color: h.color });
     else if (a === 'url' && h.url) window.open(h.url, '_blank', 'noopener');
   }
   V.on('click', function (e) {
@@ -432,6 +433,7 @@
   fetch(BASE + '/data.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
     if (!d.ok) throw new Error(d.error);
     T = d.tour;
+    IgniPano.setBrand(T.ui && T.ui.brand);           // boja brenda za premium oznake
     if (!T.scenes.length) { $('intro').querySelector('.intro-s').textContent = 'Tura još nema panorama.'; return; }
     renderList(); renderFloors(); applyUI(T.ui);
     var fromHash = parseInt((location.hash.match(/s=(\d+)/) || [])[1], 10);

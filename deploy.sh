@@ -1,12 +1,13 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════════════
-#  Virtuelna tura IGNI — deploy (28.10.2026, v4: sajt u svom folderu sajt/)
+#  Virtuelna tura IGNI — deploy (01.12.2026, v5: ostale .sh skripte, fontovi, odmah šalje kod na GitHub)
 #  Sve što je ubačeno u /mnt/storage/tura-data/deploy/ stavi gdje treba:
 #    sajt/ (folder)  → /mnt/storage/tura-data/sajt/  (sa podfolderima; sajt/media/ se NIKAD ne dira)
 #    *.py            → glavni folder (tura.py)
 #    *.html          → templates/
-#    *.js, *.css …   → static/
+#    *.js, *.css, fontovi (woff/woff2) … → static/
 #    deploy.sh       → zamijeni samu sebe
+#    ostale *.sh     → glavni folder (npr. git-ogledalo.sh)
 #    *.zip           → prvo se raspakuje
 #  Prije kopiranja provjeri da Python fajlovi nemaju grešku (ako imaju — ne kopira NIŠTA).
 #  Na kraju restartuje servis, provjeri da radi i isprazni deploy/.
@@ -110,6 +111,8 @@ for f in "${FILES[@]}"; do
         && rm -f "$f" && echo -e "  ${G}✓${N} $n → $BASE/ (nova verzija skripte)" ;;
     *.py)
       cp -f "$f" "$BASE/$n" && rm -f "$f" && echo -e "  ${G}✓${N} $n → $BASE/" ;;
+    *.sh)
+      cp -f "$f" "$BASE/$n" && chmod +x "$BASE/$n" && rm -f "$f" && echo -e "  ${G}✓${N} $n → $BASE/" ;;
     *.html)
       cp -f "$f" "$BASE/templates/$n" && rm -f "$f" && echo -e "  ${G}✓${N} $n → templates/" ;;
     *.js|*.css|*.png|*.svg|*.jpg|*.ico|*.woff|*.woff2|*.webp)
@@ -143,6 +146,11 @@ case "$SC" in
 esac
 python3 tura.py check
 python3 tura.py tiles          # puna rezolucija za panorame koje je još nemaju (inače ne radi ništa)
+# kod odmah na GitHub (inače ga cron pošalje za najviše 15 min)
+if [ -f "$BASE/git-ogledalo.sh" ]; then
+  if bash "$BASE/git-ogledalo.sh"; then echo -e "  ${G}✓ kod poslat na GitHub (ogledalo)${N}"
+  else echo -e "  ${Y}• GitHub ogledalo nije uspjelo — vidi ~/tura-kod.log (tura radi normalno)${N}"; fi
+fi
 echo
 if [ $SKIPPED -eq 1 ]; then echo -e "${Y}GOTOVO, ali neki fajlovi su ostali u deploy/ (vidi gore).${N}"
 else echo -e "${G}${B}GOTOVO.${N} deploy/ je prazan."; fi

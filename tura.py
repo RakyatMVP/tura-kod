@@ -77,7 +77,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261030a'          # cache-buster za css/js
+ASSET_VER = '20261201b'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -323,6 +323,7 @@ EXTRA_COLUMNS = [
     ('hotspots', 'gsv', 'INTEGER'),              # strelica na Google mapi: 0 = ne šalje se (NULL/1 = šalje se)
     ('scenes', 'plan_src', 'TEXT'),              # smjer na tlocrtu: 'auto' (iz strelica) | 'manual' (klik na plan)
     ('scenes', 'plan_auto', 'TEXT'),             # automatski smjer: JSON {n: broj strelica, spread: najveće odstupanje °}
+    ('hotspots', 'sub', 'TEXT'),                 # premium natpis: podnaslov (kapsula: „Dalje“, tabla: opis ispod naziva)
 ]
 
 
@@ -1131,6 +1132,7 @@ UI_DEFAULT = {
     'bar': {'on': False, 'anim': 'hop', 'style': 'white', 'size': 'm', 'opacity': 1.0},
     'buttons': [],
     'logo': None,
+    'brand': None,                               # boja brenda za premium oznake (#rrggbb) — 01.12.2026
 }
 
 
@@ -1145,6 +1147,8 @@ def ui_get(t):
         if isinstance(u.get('buttons'), list):
             out['buttons'] = u['buttons']
         out['logo'] = u.get('logo')
+        if COLOR_HEX_RE.match(str(u.get('brand') or '')):
+            out['brand'] = u['brand'].lower()
     return out
 
 
@@ -1196,6 +1200,11 @@ def ui_clean(d, old, tour_id=None):
             u['menu']['mode'] = m['mode']
         if 'items' in m:
             u['menu']['items'] = _menu_items(m.get('items'), tour_id)
+    if 'brand' in d:                             # boja brenda (premium oznake); prazno = nema
+        br = str(d.get('brand') or '').strip()
+        if br and not COLOR_HEX_RE.match(br):
+            raise UserError('Boja brenda mora biti oblika #rrggbb.')
+        u['brand'] = br.lower() or None
     t = d.get('title') or {}
     if isinstance(t, dict) and 'on' in t:
         u['title']['on'] = bool(t['on'])
@@ -1358,7 +1367,8 @@ def hotspot_json(h):
                     'wall': h['wall'] or 0,
                     'anim': h['anim'] or ('pulse' if (h['icon'] == 'dot' and k == 'icon') else 'none'),
                     'style': h['style'] or ('bare' if k == 'floor' else 'badge'),
-                    'opacity': h['opacity'] if h['opacity'] else 1.0})
+                    'opacity': h['opacity'] if h['opacity'] else 1.0,
+                    'sub': h['sub'] or ''})
     return out
 
 
@@ -2089,16 +2099,26 @@ HS_ICONS = ('arrow-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-ur', '
             'camera', 'pin', 'play', 'link', 'eye', 'home', 'bed', 'sofa', 'kitchen', 'bath', 'car', 'tree',
             # animirane ikone (hotel / stan) — imaju animaciju „u sebi“
             'a-house', 'a-hotel', 'a-bed', 'a-shower', 'a-kitchen', 'a-bath', 'a-food', 'a-coffee', 'a-wifi', 'a-elevator',
-            'a-pool', 'a-parking', 'a-tv', 'a-bell', 'a-gym', 'a-sun', 'a-sofa', 'a-door', 'a-info', 'a-star')
-HS_COLORS = ('orange', 'white', 'dark', 'blue', 'green', 'red', 'yellow', 'purple')
+            'a-pool', 'a-parking', 'a-tv', 'a-bell', 'a-gym', 'a-sun', 'a-sofa', 'a-door', 'a-info', 'a-star',
+            # premium ikone za restorane / ugostiteljstvo (01.12.2026)
+            'r-restoran', 'r-vino', 'r-bar', 'r-kafa', 'r-terasa', 'r-kuhinja', 'r-vip', 'r-wc', 'r-recepcija', 'r-meni',
+            'r-djeca', 'r-parking', 'r-ulaz', 'r-izlaz', 'r-lift', 'r-stepenice', 'r-info', 'r-muzika', 'r-proslava',
+            'r-rostilj', 'r-desert', 'r-pogled', 'r-wifi')
+HS_COLORS = ('orange', 'white', 'dark', 'blue', 'green', 'red', 'yellow', 'purple',
+             # premium boje (01.12.2026); 'brand' = boja brenda ture (tours.ui.brand)
+             'gold', 'graphite', 'voli', 'bordo', 'copper', 'rose', 'emerald', 'navy', 'sage', 'brand')
 HS_SIZES = ('s', 'm', 'l')
 # puni oblici (vrsta 'floor' = „puna oznaka“, kao strelica Street View) — crtaju se u perspektivi
 HS_SHAPES = ('arrow', 'nav', 'chevron', 'chev2', 'chev3', 'turn-l', 'turn-r', 'uturn', 'stairs-s', 'steps',
              'disc', 'ring', 'target-s', 'dot-s', 'diamond', 'hex', 'plus-s', 'star-s',
-             'info-s', 'pin-s', 'play-s', 'warn-s', 'home-s', 'door-s')
+             'info-s', 'pin-s', 'play-s', 'warn-s', 'home-s', 'door-s',
+             # premium animirane strelice na podu (01.12.2026)
+             'p-aura', 'p-komet', 'p-kaskada', 'p-orbita', 'p-staza', 'p-linija', 'p-krug', 'p-skret', 'p-skret-l')
 HS_MOUNTS = ('float', 'floor', 'wall')
-HS_ANIMS = ('none', 'pulse', 'ripple', 'breathe', 'bounce', 'flow', 'glow', 'blink', 'hop', 'wobble', 'float', 'heartbeat', 'swing')
-HS_STYLES = ('badge', 'ring', 'bare')
+HS_ANIMS = ('none', 'pulse', 'ripple', 'breathe', 'bounce', 'flow', 'glow', 'blink', 'hop', 'wobble', 'float', 'heartbeat', 'swing',
+            'still')                                    # still = premium oznaka bez animacije
+# premium natpisi: medaljon, staklena kapsula, tabla, tačka sa karticom
+HS_STYLES = ('badge', 'ring', 'bare', 'p-med', 'p-pill', 'p-plq', 'p-dot')
 DOOR_ANIMS = ('none', 'pulse', 'glow', 'blink', 'dash')
 DOOR_EDGES = ('none', 'hover', 'always')
 COLOR_HEX_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -2115,13 +2135,13 @@ def _num(d, key, lo, hi, name):
     if v != v:
         raise UserError('Neispravna vrijednost: %s.' % name)
     return round(max(lo, min(hi, v)), 3)
-KIND_NAME = {'door': 'vrata', 'icon': 'oznaku', 'floor': 'strelicu na podu'}
+KIND_NAME = {'door': 'prolaz', 'icon': 'oznaku', 'floor': 'strelicu'}
 
 
 def parse_points(v, kind='door'):
     lo, hi = (3, 40) if kind == 'door' else (1, 1)
     if not isinstance(v, list) or not (lo <= len(v) <= hi):
-        raise UserError('Vrata moraju imati od 3 do 40 tačaka.' if kind == 'door' else 'Oznaka mora imati tačno jednu tačku.')
+        raise UserError('Prolaz mora imati od 3 do 40 tačaka.' if kind == 'door' else 'Oznaka mora imati tačno jednu tačku.')
     out = []
     for p in v:
         if not isinstance(p, (list, tuple)) or len(p) != 2:
@@ -2241,6 +2261,8 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
         f['style'] = st
     if not partial or 'opacity' in d:
         f['opacity'] = _num(d, 'opacity', 0.3, 1.0, 'providnost')
+    if not partial or 'sub' in d:
+        f['sub'] = clean_text(d.get('sub'), 40)
     return f
 
 
@@ -2312,7 +2334,7 @@ def api_hotspot_delete(hid):
         return err('Ne postoji (možda je već obrisano).', 404)
     con.execute('DELETE FROM hotspots WHERE id = ?', (hid,))
     audit('door_delete', 'Obrisao %s „%s“ u panorami „%s“ (tura „%s“)' % (
-        KIND_NAME.get(h['kind'] or 'door', 'vrata'), h['label'] or 'bez natpisa', _scene_name(h['scene_id']),
+        KIND_NAME.get(h['kind'] or 'door', 'prolaz'), h['label'] or 'bez natpisa', _scene_name(h['scene_id']),
         get_tour(h['tour_id'])['name']))
     auto_headings(con, h['tour_id'])
     touch_tour(h['tour_id'])

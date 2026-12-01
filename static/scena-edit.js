@@ -2,7 +2,10 @@
    Vrata (crtanje, natpis, cilj, pomjeranje tačaka), oznake (strelice, strelica na podu, info, link),
    početni pogled, horizont, smjer na tlocrtu, Pregled.
    30.10.2026: smjer na tlocrtu se računa sam iz strelica (server, plan_src auto/manual; ručno ostaje kao opcija),
-   kvačica „Strelica na Google mapi“ kod svake strelice koja vodi u drugu panoramu (podrazumijevano uključena). */
+   kvačica „Strelica na Google mapi“ kod svake strelice koja vodi u drugu panoramu (podrazumijevano uključena).
+   01.12.2026: PREMIUM oznake (9 animiranih strelica na podu, medaljon, kapsula, tabla, tačka, 23 ikone za restorane,
+   premium boje + boja brenda ture); bočni bar preuređen: „＋ Strelica“ (jedan klik), „Dodaj…“ (Premium / Klasične / Prolaz),
+   forma u sekcijama (Na klik · Natpis · Izgled · Položaj), „Napravi strelicu nazad“, „Isti izgled na sve strelice“. */
 (function () {
   'use strict';
   var P = document.body.getAttribute('data-prefix');
@@ -99,11 +102,54 @@
     'home': 'Kuća', 'bed': 'Spavaća soba', 'sofa': 'Dnevna soba', 'kitchen': 'Kuhinja', 'bath': 'Kupatilo', 'car': 'Garaža / parking',
     'tree': 'Dvorište / balkon', 'camera': 'Fotografija', 'play': 'Video', 'link': 'Link', 'eye': 'Pogledaj'
   };
+  // ───────── PREMIUM katalog (01.12.2026) ─────────
+  var PF = ['p-aura', 'p-komet', 'p-kaskada', 'p-orbita', 'p-staza', 'p-linija', 'p-krug', 'p-skret', 'p-skret-l'];
+  var PF_NAME = { 'p-aura': 'Aura', 'p-komet': 'Komet', 'p-kaskada': 'Kaskada', 'p-orbita': 'Orbita', 'p-staza': 'Staza',
+                  'p-linija': 'Linija', 'p-krug': 'Stani ovdje', 'p-skret': 'Skretanje desno', 'p-skret-l': 'Skretanje lijevo' };
+  var PS = ['p-med', 'p-pill', 'p-plq', 'p-dot'];
+  var PS_NAME = { 'p-med': 'Medaljon', 'p-pill': 'Staklena kapsula', 'p-plq': 'Tabla na zidu', 'p-dot': 'Tačka sa karticom' };
+  var PS_DESC = { 'p-med': 'ikona + natpis', 'p-pill': 'naziv + strelica', 'p-plq': 'kao mesingana tabla', 'p-dot': 'na klik kartica' };
+  var PS_PLURAL = { 'p-med': 'medaljone', 'p-pill': 'kapsule', 'p-plq': 'table', 'p-dot': 'tačke' };
+  var PS_ICON = { 'p-med': 'r-vino', 'p-pill': 'r-terasa', 'p-plq': 'r-kuhinja', 'p-dot': 'r-info' };
+  var CL_STYLES = [['badge', 'Pun krug'], ['ring', 'Prsten'], ['bare', 'Samo znak']];
+  var RIC_NAME = { 'r-restoran': 'Restoran', 'r-vino': 'Vino', 'r-bar': 'Bar', 'r-kafa': 'Kafa', 'r-terasa': 'Terasa', 'r-kuhinja': 'Kuhinja',
+                   'r-vip': 'Privatna sala', 'r-wc': 'Toalet', 'r-recepcija': 'Recepcija', 'r-meni': 'Meni', 'r-djeca': 'Dječiji kutak',
+                   'r-parking': 'Parking', 'r-ulaz': 'Ulaz', 'r-izlaz': 'Izlaz', 'r-lift': 'Lift', 'r-stepenice': 'Stepenice', 'r-info': 'Info',
+                   'r-muzika': 'Živa muzika', 'r-proslava': 'Proslave', 'r-rostilj': 'Roštilj', 'r-desert': 'Deserti', 'r-pogled': 'Pogled', 'r-wifi': 'WiFi' };
+  var RICS = Object.keys(RIC_NAME);
+  var PREM_LINE = ['arrow-up', 'arrow-right', 'arrow-left', 'stairs-up', 'stairs-down', 'home', 'bed', 'sofa', 'bath', 'camera', 'play', 'pin', 'star', 'eye', 'link'];
+  var A2R = { 'a-food': 'r-restoran', 'a-coffee': 'r-kafa', 'a-elevator': 'r-lift', 'a-parking': 'r-parking', 'a-wifi': 'r-wifi', 'a-info': 'r-info',
+              'a-sun': 'r-terasa', 'a-kitchen': 'r-kuhinja', 'a-bell': 'r-recepcija', 'a-door': 'r-ulaz', 'a-house': 'home', 'a-bed': 'bed',
+              'a-sofa': 'sofa', 'a-bath': 'bath', 'a-shower': 'bath', 'a-star': 'star' };
+  var PREM_COLORS = [['gold', 'Zlatna'], ['white', 'Bijela'], ['graphite', 'Grafit'], ['voli', 'VOLI crvena'], ['bordo', 'Bordo'],
+                     ['copper', 'Bakar'], ['rose', 'Rose gold'], ['emerald', 'Smaragd'], ['navy', 'Teget'], ['sage', 'Maslina']];
+  var COLOR_NAME = {}; PREM_COLORS.forEach(function (c) { COLOR_NAME[c[0]] = c[1]; });
+  PF.forEach(function (k) { MK_NAME['s:' + k] = PF_NAME[k]; });
+  PS.forEach(function (k) { MK_NAME['z:' + k] = PS_NAME[k]; });
+  function isPrem(h) { return IgniPano.isPrem(h); }
+  // zapamćeno: zadnja strelica i boja (za „＋ Strelica“ i nove premium oznake)
+  var LS = function (k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (x) { /* */ } return null; };
+  var lastArrow = LS('igni_mk_arrow'); if (PF.indexOf(lastArrow) < 0) lastArrow = 'p-aura';
+  var newColor = LS('igni_mk_col') || '';
+  function brandHex() { return T && T.ui && T.ui.brand ? T.ui.brand : null; }
+  function defColor() {
+    if (newColor && (newColor === 'brand' ? brandHex() : true)) return newColor;
+    return brandHex() ? 'brand' : 'gold';
+  }
+
   // početna podešavanja po vrsti znaka (sve se poslije može promijeniti)
   var NAV_ICONS = ['arrow-up', 'arrow-ur', 'arrow-right', 'arrow-down', 'arrow-left', 'arrow-ul', 'chevron-up', 'chevrons-up', 'stairs-up',
                    'stairs-down', 'circle', 'enter', 'home', 'bed', 'sofa', 'kitchen', 'bath', 'car', 'tree'];
   function mkDefaults(ic) {
     if (ic === 'floor') ic = 's:arrow';
+    if (ic.indexOf('s:p-') === 0)                    // premium strelica na podu
+      return { kind: 'floor', icon: ic.slice(2), action: 'scene', color: defColor(), style: 'bare', mount: 'floor', anim: 'none' };
+    if (ic.indexOf('z:') === 0) {                     // premium natpis
+      var ps = ic.slice(2);
+      return { kind: 'icon', icon: PS_ICON[ps] || 'r-info', style: ps, color: defColor(), anim: 'none',
+               action: ps === 'p-dot' || ps === 'p-plq' ? 'info' : 'scene', mount: ps === 'p-plq' ? 'wall' : 'float',
+               label_always: ps === 'p-med' };
+    }
     if (ic.indexOf('s:') === 0) {
       var nm = ic.slice(2), nav = SH_ARROWS.indexOf(nm) >= 0 || ['disc', 'ring', 'target-s', 'home-s', 'door-s'].indexOf(nm) >= 0;
       var upright = ['info-s', 'pin-s', 'play-s', 'warn-s', 'star-s'].indexOf(nm) >= 0;
@@ -135,6 +181,15 @@
     var st = style === 'badge' ? 'background:' + c : (style === 'ring' ? 'border-color:' + (color === 'dark' ? '#888' : c) : '');
     return '<span class="mk-b s-' + style + (cls ? ' ' + cls : '') + '" style="' + st + '">' + IgniPano.iconSvg(icon, color, style) + '</span>';
   }
+  // sličica oznake (lista, zaglavlje forme)
+  function hsBadge(h, cls) {
+    if (isPrem(h)) {
+      var t = h.kind === 'floor' ? IgniPano.premTile('floor', h.icon, h.color)
+        : IgniPano.premTile('sign', h.style === 'p-dot' ? 'p-dot' : 'p-med', h.color, { icon: h.icon });
+      return '<span class="mk-b prem' + (h.kind === 'floor' ? ' pf' : ' psg') + (cls ? ' ' + cls : '') + '">' + t + '</span>';
+    }
+    return mkBadge(mkKey(h), h.color, h.style, cls);
+  }
   function mkTile(icon, color, style, on) {
     return '<button type="button" class="mk-tile' + (icon.indexOf('s:') === 0 ? ' floor' : '') + (on ? ' on' : '') + '" data-ic="' + icon +
       '" title="' + esc(MK_NAME[icon] || icon) + '">' + mkBadge(icon, color, style) + '</button>';
@@ -147,7 +202,10 @@
     return false;
   }
   function hsCenter(h) { return isMk(h) ? { lon: h.points[0][0], lat: h.points[0][1] } : IgniPano.polygonCenter(h.points); }
-  function mkName(h) { return MK_NAME[h.kind === 'floor' ? 's:' + h.icon : h.icon] || 'Oznaka'; }
+  function mkName(h) {
+    if (h.kind === 'icon' && PS_NAME[h.style]) return PS_NAME[h.style];
+    return MK_NAME[h.kind === 'floor' ? 's:' + h.icon : h.icon] || 'Oznaka';
+  }
   function mkKey(h) { return h.kind === 'floor' ? 's:' + (h.icon || 'arrow') : h.icon; }
   function mkMount(h) { return h.mount || (h.kind === 'floor' ? 'floor' : 'float'); }
 
@@ -365,12 +423,12 @@
     if (m === 'preview') { cancelDraw(true); cancelPlace(true); sel = null; V.setHandles(null); V.select(null); V.setGrid(false); $('gridOn').checked = false; }
     V.setEditMode(m === 'edit');
     if (m === 'edit') V.hideInfo();
-    hint(m === 'preview' ? 'Pregled: ovako vidi posjetilac. Klikni na vrata ili oznaku.' : '');
+    hint(m === 'preview' ? 'Pregled: ovako vidi posjetilac. Klikni na strelicu ili oznaku.' : '');
     renderDoors(); refreshHotspots();
   }
   function hint(t) { $('pvHint').innerHTML = t || ''; $('pvHint').hidden = !t; }
 
-  // ───────── vrata ─────────
+  // ───────── strelice, oznake, prolazi ─────────
   function refreshHotspots() {
     if (!cur) return;
     V.setHotspots(doorsOf(cur.id).map(function (h) {
@@ -378,7 +436,7 @@
                cls: (hsBroken(h) ? 'broken' : '') + (dHover && h.id === sel && !isMk(h) && mode === 'edit' ? ' hover' : ''),
                icon: h.icon, color: h.color, size: h.size, labelAlways: h.label_always, rot: h.rot,
                mount: h.mount, scale: h.scale, wall: h.wall, anim: h.anim, style: h.style, opacity: h.opacity,
-               opacityH: h.opacity_h, edge: h.edge };
+               opacityH: h.opacity_h, edge: h.edge, sub: h.sub, action: h.action };
     }));
     V.select(mode === 'edit' ? sel : null);
     V.setHandles(mode === 'edit' && sel && !drawing ? sel : null);
@@ -395,14 +453,15 @@
       else if (a === 'info') sub = 'ⓘ info kartica';
       else if (a === 'url') sub = h.url ? '↗ ' + esc(h.url.replace(/^https?:\/\//, '')) : '⚠ nema linka';
       else sub = 'samo oznaka';
-      var icon = mk ? mkBadge(mkKey(h), h.color, h.style) : '<svg class="ic"><use href="#i-door"/></svg>';
-      var title = h.label || (mk ? mkName(h) : 'bez natpisa');
+      var icon = mk ? hsBadge(h) : '<svg class="ic"><use href="#i-door"/></svg>';
+      var title = h.label || (mk ? mkName(h) : 'Prolaz');
       var canGo = a !== 'none';
       return '<div class="door-row' + (h.id === sel ? ' sel' : '') + (hsBroken(h) ? ' broken' : '') + '" data-id="' + h.id + '">' + icon +
         '<div class="dr-main"><b>' + esc(title) + '</b><span>' + sub + '</span></div>' +
         (canGo ? '<button class="icon-btn" data-go="' + h.id + '" title="' + (a === 'scene' ? 'Prođi' : 'Isprobaj') + '"><svg><use href="#i-go"/></svg></button>' : '') + '</div>';
-    }).join('') : (drawing || placing ? '' : '<div class="empty-sm">Ništa još. <b>+ Vrata</b> = nacrtaš prolaz preko vrata. <b>+ Oznaka</b> = strelica, tačka ili info ikona na jednom mjestu.</div>');
-    renderDoorForm();
+    }).join('') : (drawing || placing ? '' : '<div class="empty-sm">Još nema strelica u ovoj panorami. <b>＋ Strelica</b> = klikneš na pod i izabereš kuda vodi. ' +
+      '<b>Dodaj…</b> = natpisi, ikone, info tačke ili prolaz.</div>');
+    renderDoorForm(); renderAddArrow();
   }
   $('doorList').addEventListener('click', function (e) {
     var g = e.target.closest('[data-go]');
@@ -438,11 +497,12 @@
     if (h.arrive === 'auto' && t && (cur.plan_offset == null || t.plan_offset == null))
       note = 'Za „nastavi u smjeru kretanja“ obje panorame trebaju imati postavljen <b>smjer na tlocrtu</b>. Dok se to ne postavi, koristi se početni pogled.';
     $('arriveNote').innerHTML = note; $('arriveNote').hidden = !note;
+    $('dGo').title = t ? 'Prođi u „' + t.name + '“' : 'Prvo izaberi kuda vodi';
     $('dGsv').checked = onGoogle(h); $('dGsv').disabled = !t;
     // povratna vrata (ako u ciljnoj sobi još ne postoje vrata nazad)
     var back = t && !T.hotspots.some(function (x) { return x.scene_id === t.id && x.target_id === cur.id; });
     $('dBack').hidden = !back;
-    if (back) $('dBackTxt').textContent = 'Napravi povratna vrata u „' + t.name + '“';
+    if (back) $('dBackTxt').textContent = 'Nacrtaj prolaz nazad iz „' + t.name + '“';
   }
 
   function targetOptions(h) {
@@ -508,53 +568,135 @@
   $('dApplyAll').onclick = function () {
     var h = curDoor(); if (!h) return;
     var all = T.hotspots.filter(function (x) { return !isMk(x) && x.id !== h.id; });
-    if (!all.length) return toast('Nema drugih vrata u turi.');
+    if (!all.length) return toast('Nema drugih prolaza u turi.');
     var st = { color: h.color, opacity: h.opacity, opacity_h: h.opacity_h, edge: h.edge, anim: h.anim };
     setTimeout(function () { $('mOk').className = 'btn primary'; }, 0);
-    confirmBox('Primijeniti izgled na sva vrata?', 'Boja, providnost, ivica i animacija ovih vrata kopiraju se na još ' + all.length + ' vrata u turi.', 'Primijeni', function () {
+    confirmBox('Primijeniti izgled na sve prolaze?', 'Boja, providnost, ivica i animacija ovog prolaza kopiraju se na još ' + all.length + ' prolaz(a) u turi.', 'Primijeni', function () {
       return Promise.all(all.map(function (x) { return api('PUT', '/hotspots/' + x.id, st).then(function (d) { if (d.ok) for (var k in d.hotspot) x[k] = d.hotspot[k]; return d.ok; }); }))
-        .then(function (r) { refreshHotspots(); toast('Izgled primijenjen na ' + r.filter(Boolean).length + ' vrata.'); return true; });
+        .then(function (r) { refreshHotspots(); toast('Izgled primijenjen na ' + r.filter(Boolean).length + ' prolaz(a).'); return true; });
     });
   };
 
   // ───────── forma oznake (fino podešavanje) ─────────
   function segSet(id, v) { Array.prototype.forEach.call($(id).children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); }); }
+  // boje: premium red + klasični red + brend + bilo koja
+  function chipBg(c) { var pl = IgniPano.premPal(c); return 'linear-gradient(140deg,' + pl.c2 + ',' + pl.c + ' 58%)'; }
+  function colorChips(cur, opt) {
+    opt = opt || {};
+    var br = brandHex(), custom = cur && !COLOR_NAME[cur] && cur !== 'brand' && !/^(orange|white|dark|blue|green|red|yellow|purple)$/.test(cur);
+    var prem = PREM_COLORS.map(function (c) {
+      return '<button type="button" data-c="' + c[0] + '" title="' + c[1] + '" class="pc' + (c[0] === cur ? ' on' : '') + '" style="background:' + chipBg(c[0]) + '"></button>';
+    }).join('');
+    var brand = '<span class="sw-brand' + (cur === 'brand' ? ' on' : '') + '" title="Boja brenda ove ture (npr. boja logotipa klijenta)">' +
+      '<button type="button" data-c="brand" class="pc' + (cur === 'brand' ? ' on' : '') + (br ? '' : ' empty') + '" style="background:' + (br ? chipBg('brand') : 'transparent') + '"></button>' +
+      '<label class="sw-brand-e">Brend<input type="color" class="brandC" value="' + (br || '#d7141e') + '"></label></span>';
+    var html = '<div class="sw-row"><i>Premium</i>' + prem + brand + '</div>';
+    if (!opt.premOnly) html += '<div class="sw-row"><i>Klasične</i>' + MK_COLORS.map(function (c) {
+      return '<button type="button" data-c="' + c[0] + '" title="' + c[1] + '" class="' + (c[0] === cur ? 'on' : '') + '" style="background:' + IgniPano.colorCss(c[0]) + '"></button>';
+    }).join('') + '<button type="button" class="mk-cust' + (custom ? ' on' : '') + '" title="Bilo koja boja"' + (custom ? ' style="background:' + cur + '"' : '') +
+      '><input type="color" class="custC" value="' + (custom ? cur : '#ff7a2e') + '"></button></div>';
+    return html;
+  }
+  // boja brenda ture (čuva se u izgledu ture, važi za sve oznake sa bojom „Brend“)
+  var brandT = null;
+  function setBrandLive(hex, save) {
+    T.ui = T.ui || {}; T.ui.brand = hex; IgniPano.setBrand(hex);
+    renderPickColors(); renderPickTiles(); renderAddArrow();
+    clearTimeout(brandT);
+    if (save) brandT = setTimeout(function () {
+      api('PUT', '/tours/' + TID, { ui: { brand: hex } }).then(function (d) {
+        if (!d.ok) return toast(d.error, 'err');
+        toast('Boja brenda sačuvana — važi za sve oznake sa bojom „Brend“ u ovoj turi.');
+      });
+    }, 250);
+  }
+
   function renderMkForm(h) {
     var fl = h.kind === 'floor', a = h.action || 'scene', mount = mkMount(h), style = fl ? 'bare' : (h.style || 'badge');
+    var prem = isPrem(h), sign = !fl && prem;
+    // zaglavlje
+    $('mfIco').innerHTML = hsBadge(h);
+    $('mfName').textContent = mkName(h);
+    $('mfSub').textContent = (prem ? 'Premium · ' : '') + (fl ? 'strelica' : (sign ? 'natpis' : 'oznaka')) +
+      (h.color && COLOR_NAME[h.color] ? ' · ' + COLOR_NAME[h.color] : (h.color === 'brand' ? ' · boja brenda' : ''));
+    // na klik
     segSet('mkAct', a);
     $('mkScene').hidden = a !== 'scene';
     if (a === 'scene') {
       $('mkTarget').innerHTML = targetOptions(h); $('mkArrive').value = h.arrive || 'auto';
       $('mkGsv').checked = onGoogle(h); $('mkGsv').disabled = !h.target_id;
+      var t = h.target_id ? scene(h.target_id) : null;
+      var back = t && !T.hotspots.some(function (x) { return x.scene_id === t.id && x.target_id === cur.id; });
+      $('mkBack').hidden = !back;
+      if (back) $('mkBackTxt').textContent = 'Napravi strelicu nazad iz „' + t.name + '“';
     }
     $('mkInfoRow').hidden = a !== 'info'; $('mkUrlRow').hidden = a !== 'url';
-    $('mkLabelT').textContent = a === 'info' ? 'Naslov (i natpis na oznaci)' : 'Natpis';
-    $('mkLabel').placeholder = a === 'info' ? 'npr. Kuhinja Gorenje' : (a === 'url' ? 'npr. Pogledaj video' : 'npr. Kuhinja');
+    // natpis
+    $('mkLabelT').textContent = a === 'info' ? 'Naslov (i natpis na oznaci)' : (style === 'p-pill' || style === 'p-plq' ? 'Naziv na oznaci' : 'Natpis');
+    $('mkLabel').placeholder = a === 'info' ? 'npr. Peć na drva' : (a === 'url' ? 'npr. Pogledaj video' : 'npr. Terasa');
+    $('mkSubRow').hidden = !(style === 'p-pill' || style === 'p-plq');
+    $('mkSubT').textContent = style === 'p-pill' ? 'Mali tekst iznad naziva' : 'Tekst ispod naziva';
+    $('mkSub').placeholder = style === 'p-pill' ? (a === 'scene' ? 'Dalje' : 'npr. Info') : 'npr. Otvorena kuhinja';
+    $('mkAlwaysRow').hidden = style === 'p-pill' || style === 'p-plq';
     if (document.activeElement !== $('mkLabel')) $('mkLabel').value = h.label || '';
+    if (document.activeElement !== $('mkSub')) $('mkSub').value = h.sub || '';
     if (document.activeElement !== $('mkInfo')) $('mkInfo').value = h.info || '';
     if (document.activeElement !== $('mkUrl')) $('mkUrl').value = h.url || '';
     $('mkAlways').checked = !!h.label_always;
-    // izgled
-    $('mkStyleRow').hidden = fl;
-    var all = []; Object.keys(MK_GROUPS).forEach(function (k) { MK_GROUPS[k].forEach(function (ic) { if ((ic.indexOf('s:') === 0) === fl) all.push(ic); }); });
-    $('mkIcons').innerHTML = all.map(function (ic) { return mkTile(ic, h.color, style, ic === mkKey(h)); }).join('');
-    $('mkIcons').classList.toggle('shapes', fl);
-    segSet('mkStyle', style); segSet('mkMount', mount);
-    var custom = !/^(orange|white|dark|blue|green|red|yellow|purple)$/.test(h.color || '');
-    $('mkColors').innerHTML = MK_COLORS.map(function (c) {
-      return '<button type="button" data-c="' + c[0] + '" title="' + c[1] + '" class="' + (c[0] === h.color ? 'on' : '') + '" style="background:' + IgniPano.colorCss(c[0]) + '"></button>';
-    }).join('') + '<button type="button" class="mk-cust' + (custom ? ' on' : '') + '" title="Bilo koja boja"' + (custom ? ' style="background:' + h.color + '"' : '') +
-      '><input type="color" id="mkColorC" value="' + (custom ? h.color : '#ff7a2e') + '"></button>';
+    // izgled: oblik
+    var shapes = '';
+    if (fl) {
+      $('mkShapeT').textContent = 'Strelica';
+      shapes = '<div class="pk-sub">Premium</div>' + PF.map(function (k) {
+        return '<button type="button" class="pk-tile f' + (h.icon === k ? ' on' : '') + '" data-sh="' + k + '" title="' + esc(PF_NAME[k]) + '">' +
+          IgniPano.premTile('floor', k, h.color) + '</button>';
+      }).join('') + '<details class="pk-more"' + (prem ? '' : ' open') + '><summary>Klasične strelice i oblici (' + (SH_ARROWS.length + SH_SHAPES.length) + ')</summary>' +
+        '<div class="pk-grid sm floor">' + SH_ARROWS.concat(SH_SHAPES).map(function (k) {
+        return '<button type="button" class="pk-tile f cl' + (h.icon === k ? ' on' : '') + '" data-sh="' + k + '" title="' + esc(MK_NAME['s:' + k] || k) + '">' +
+          '<span class="mk-b floor">' + IgniPano.shapeSvg(k, COLOR_NAME[h.color] ? 'white' : h.color) + '</span></button>';
+      }).join('') + '</div></details>';
+    } else {
+      $('mkShapeT').textContent = 'Oblik';
+      shapes = '<div class="pk-sub">Premium</div>' + PS.map(function (k) {
+        return '<button type="button" class="pk-tile s' + (style === k ? ' on' : '') + '" data-st="' + k + '" title="' + esc(PS_NAME[k]) + '">' +
+          IgniPano.premTile('sign', k, h.color, { icon: RIC_NAME[h.icon] || IgniPano.ICONS[h.icon] ? h.icon : 'r-info', label: h.label || 'Naziv', sub: k === 'p-plq' ? h.sub : undefined, action: a }) +
+          '<small>' + esc(PS_NAME[k]) + '</small></button>';
+      }).join('') + '<div class="pk-sub">Klasične</div>' + CL_STYLES.map(function (c) {
+        return '<button type="button" class="pk-tile cs' + (style === c[0] ? ' on' : '') + '" data-st="' + c[0] + '" title="' + c[1] + '">' +
+          mkBadge(prem ? 'info' : h.icon, COLOR_NAME[h.color] ? 'orange' : h.color, c[0]) + '<small>' + c[1] + '</small></button>';
+      }).join('');
+    }
+    $('mkShapes').innerHTML = shapes;
+    $('mkShapes').classList.toggle('floor', fl);
+    // ikona (samo natpisi / ikone)
+    $('mkIconRow').hidden = fl || style === 'p-dot';
+    if (!fl && style !== 'p-dot') {
+      var list = prem ? RICS.concat(PREM_LINE) : [].concat(RICS, MK_GROUPS.mkGridAnim, MK_GROUPS.mkGridArrows, MK_GROUPS.mkGridDots, MK_GROUPS.mkGridRooms, MK_GROUPS.mkGridMedia);
+      $('mkIcons').innerHTML = list.map(function (ic) {
+        var nm = RIC_NAME[ic] || MK_NAME[ic] || ic;
+        var inner = prem ? IgniPano.premTile('sign', 'p-med', h.color, { icon: ic }) : mkBadge(ic, h.color, style);
+        return '<button type="button" class="mk-tile' + (prem ? ' pi' : '') + (ic === h.icon ? ' on' : '') + '" data-ic="' + ic + '" title="' + esc(nm) + '">' +
+          (prem ? '<span class="mk-b prem psg">' + inner + '</span>' : inner) + '</button>';
+      }).join('');
+    }
+    $('mkColors').innerHTML = colorChips(h.color || 'orange');
+    // animacija: premium = uključena/isključena · klasične = lista
+    $('mkAnimPRow').hidden = !prem; $('mkAnimRow').hidden = prem;
+    segSet('mkAnimP', h.anim === 'still' ? 'still' : 'none');
+    $('mkAnim').value = h.anim && h.anim !== 'still' ? h.anim : 'none';
     setSl('mkScale', Math.round((h.scale || 1) * 100));
+    setSl('mkOp', Math.round((h.opacity != null ? h.opacity : 1) * 100));
+    $('mkApplyAll').textContent = fl ? 'Isti izgled na sve strelice u turi' : (sign ? 'Isti izgled na sve ' + PS_PLURAL[style] + ' u turi' : 'Isti izgled na sve klasične oznake u turi');
+    // položaj
+    segSet('mkMount', mount);
     setSl('mkRot', Math.round(h.rot || 0));
     setSl('mkWall', Math.round(h.wall || 0));
-    setSl('mkOp', Math.round((h.opacity != null ? h.opacity : 1) * 100));
     $('mkWallRow').hidden = mount !== 'wall';
+    $('mkRotRow').hidden = sign && mount !== 'floor';
     $('mkRotT').textContent = mount === 'floor' ? 'Smjer' : 'Rotacija';
-    $('mkAnim').value = h.anim || 'none';
     $('mkTest').disabled = a === 'none' || hsBroken(h);
     $('mkTest').lastChild.textContent = a === 'scene' ? 'Prođi' : 'Isprobaj';
-    $('mkHint').textContent = mount === 'floor' ? 'Uhvati oznaku mišem i prevuci je po podu. Smjer okrećeš klizačem ili strelicama ⟲ ⟳.'
+    $('mkHint').textContent = mount === 'floor' ? 'Uhvati strelicu mišem i prevuci je po podu. Smjer okrećeš klizačem ili dugmićima ⟲ ⟳.'
       : (mount === 'wall' ? 'Prevuci oznaku na zid, pa podesi „Ugao zida“ dok se ne poklopi sa zidom na slici.'
       : 'Oznaku pomjeraš tako što je uhvatiš mišem i prevučeš.');
   }
@@ -584,24 +726,48 @@
     var b = e.target.closest('[data-ic]'), h = curMk(); if (!b || !h) return;
     saveDoor(h, { icon: b.getAttribute('data-ic').replace(/^s:/, '') });
   });
-  $('mkStyle').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'), h = curMk(); if (b && h) saveDoor(h, { style: b.getAttribute('data-v') }); });
+  // oblik: strelica (pod) ili izgled natpisa — premium ↔ klasično
+  $('mkShapes').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sh],[data-st]'), h = curMk(); if (!b || !h) return;
+    var data = {}, toPrem;
+    if (b.hasAttribute('data-sh')) {
+      data.icon = b.getAttribute('data-sh'); toPrem = data.icon.indexOf('p-') === 0;
+      if (toPrem) { lastArrow = data.icon; LS('igni_mk_arrow', data.icon); }
+    } else {
+      data.style = b.getAttribute('data-st'); toPrem = data.style.indexOf('p-') === 0;
+      if (toPrem && !RIC_NAME[h.icon] && PREM_LINE.indexOf(h.icon) < 0) data.icon = A2R[h.icon] || 'r-info';
+      if (data.style === 'p-plq' && mkMount(h) === 'float' && !isPrem(h)) data.mount = 'wall';
+    }
+    if (toPrem && h.anim && h.anim !== 'none' && h.anim !== 'still') data.anim = 'none';
+    if (!toPrem && h.anim === 'still') data.anim = 'none';
+    if (toPrem && !isPrem(h) && !COLOR_NAME[h.color] && h.color !== 'brand' && /^(orange|white|dark|blue|green|red|yellow|purple)$/.test(h.color || '')) data.color = defColor();
+    saveDoor(h, data);
+  });
+  $('mkAnimP').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'), h = curMk(); if (b && h) saveDoor(h, { anim: b.getAttribute('data-v') }); });
+  $('mkSub').addEventListener('change', function () { var h = curMk(); if (h) saveDoor(h, { sub: this.value.trim() }, 'Sačuvano.'); });
+  $('mkSub').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('mkMount').addEventListener('click', function (e) {
     var b = e.target.closest('[data-v]'), h = curMk(); if (!b || !h) return;
     var m = b.getAttribute('data-v'), data = { mount: m };
     if (m === 'floor') ensureOnFloor(h, data);
     saveDoor(h, data, m === 'floor' ? 'Oznaka je sada na podu.' : (m === 'wall' ? 'Oznaka je na zidu — podesi ugao zida.' : 'Oznaka je uspravna.'));
   });
+  function rememberColor(c) { if (COLOR_NAME[c] || c === 'brand') { newColor = c; LS('igni_mk_col', c); renderPickColors(); renderPickTiles(); renderAddArrow(); } }
   $('mkColors').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-c]'), h = curMk(); if (b && h) saveDoor(h, { color: b.getAttribute('data-c') });
+    var b = e.target.closest('[data-c]'), h = curMk(); if (!b || !h) return;
+    var c = b.getAttribute('data-c');
+    if (c === 'brand' && !brandHex()) { var inp = b.parentNode.querySelector('.brandC'); if (inp) inp.click(); return; }
+    rememberColor(c); saveDoor(h, { color: c });
   });
   $('mkColors').addEventListener('input', function (e) {
-    if (e.target.id !== 'mkColorC') return;
-    var h = curMk(); if (!h) return; h.color = e.target.value; refreshHotspots();
-    e.target.parentNode.style.background = e.target.value;
+    var h = curMk(); if (!h) return;
+    if (e.target.classList.contains('custC')) { h.color = e.target.value; refreshHotspots(); e.target.parentNode.style.background = e.target.value; }
+    if (e.target.classList.contains('brandC')) { h.color = 'brand'; setBrandLive(e.target.value, false); refreshHotspots(); }
   });
   $('mkColors').addEventListener('change', function (e) {
-    if (e.target.id !== 'mkColorC') return;
-    var h = curMk(); if (h) saveDoor(h, { color: e.target.value });
+    var h = curMk(); if (!h) return;
+    if (e.target.classList.contains('custC')) saveDoor(h, { color: e.target.value });
+    if (e.target.classList.contains('brandC')) { setBrandLive(e.target.value, true); rememberColor('brand'); saveDoor(h, { color: 'brand' }); }
   });
   $('mkTarget').onchange = function () {
     var h = curMk(); if (!h) return;
@@ -656,7 +822,7 @@
     var h = curMk(); if (!h) return;
     var c = h.points[0], w = V.panoToWorld(c[0], c[1]), p = V.worldToPano(w.yaw + 12, w.pitch);
     var body = { kind: h.kind, points: [[p.lon, p.lat]] };
-    ['icon', 'label', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv']
+    ['icon', 'label', 'sub', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv']
       .forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
     api('POST', '/scenes/' + cur.id + '/hotspots', body).then(function (r) {
       if (!r.ok) return toast(r.error, 'err');
@@ -669,35 +835,82 @@
   Object.keys(MK_GROUPS).forEach(function (gid) {
     $(gid).innerHTML = MK_GROUPS[gid].map(function (ic) { var d = mkDefaults(ic); return mkTile(ic, d.color, d.style); }).join('');
   });
+  function setAddBusy(on) { $('addArrow').disabled = on; $('newMk').disabled = on; }
   $('newMk').onclick = function () {
     if (mode !== 'edit') setMode('edit');
     cancelDraw(); cancelPlace(true);
     var open = $('mkPick').hidden;
     $('mkPick').hidden = !open;
-    if (open) { sel = null; renderDoors(); refreshHotspots(); }
+    $('newMk').classList.toggle('on', open);
+    if (open) { sel = null; setPkTab(pkTab); renderPickColors(); renderPickTiles(); renderDoors(); refreshHotspots(); }
   };
-  $('mkPickX').onclick = function () { $('mkPick').hidden = true; };
+  // „＋ Strelica“ — jedan klik: zadnja korištena premium strelica u zadnjoj boji
+  var aaKey = '';
+  function renderAddArrow() {
+    var c = defColor(), k = lastArrow + '|' + c + '|' + (brandHex() || '');
+    if (k === aaKey) return; aaKey = k;
+    $('addArrowPrev').innerHTML = IgniPano.premTile('floor', lastArrow, c);
+    $('addArrowSub').textContent = PF_NAME[lastArrow] + ' · ' + (c === 'brand' ? 'boja brenda' : (COLOR_NAME[c] || 'boja'));
+  }
+  $('addArrow').onclick = function () {
+    if (mode !== 'edit') setMode('edit');
+    cancelDraw(); cancelPlace(true);
+    startPlace('s:' + lastArrow);
+  };
+  // izbornik: Premium / Klasične / Prolaz
+  var pkTab = LS('igni_mk_tab') || 'prem';
+  function setPkTab(t) {
+    pkTab = t; LS('igni_mk_tab', t);
+    Array.prototype.forEach.call($('pkTabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); });
+    Array.prototype.forEach.call(document.querySelectorAll('#mkPick .pk-pane'), function (p) { p.hidden = p.getAttribute('data-p') !== t; });
+  }
+  $('pkTabs').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) setPkTab(b.getAttribute('data-t')); });
+  function renderPickColors() { if (!$('mkPick').hidden) $('pkColors').innerHTML = colorChips(defColor(), { premOnly: true }); }
+  function renderPickTiles() {
+    if ($('mkPick').hidden) return;
+    var c = defColor();
+    $('pkFloor').innerHTML = PF.map(function (k) {
+      return '<button type="button" class="pk-tile f" data-ic="s:' + k + '" title="' + esc(PF_NAME[k]) + '">' + IgniPano.premTile('floor', k, c) +
+        '<small>' + esc(PF_NAME[k]) + '</small></button>';
+    }).join('');
+    var demo = { 'p-med': '', 'p-pill': 'Terasa', 'p-plq': 'Chef’s table', 'p-dot': '' };
+    $('pkSigns').innerHTML = PS.map(function (k) {
+      return '<button type="button" class="pk-tile s" data-ic="z:' + k + '" title="' + esc(PS_NAME[k]) + '">' +
+        '<span class="pk-demo">' + IgniPano.premTile('sign', k, c, { icon: PS_ICON[k], label: demo[k], sub: k === 'p-plq' ? 'Otvorena kuhinja' : undefined, action: 'scene' }) + '</span>' +
+        '<small><b>' + esc(PS_NAME[k]) + '</b>' + esc(PS_DESC[k]) + '</small></button>';
+    }).join('');
+  }
+  $('pkColors').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-c]'); if (!b) return;
+    var c = b.getAttribute('data-c');
+    if (c === 'brand' && !brandHex()) { var inp = b.parentNode.querySelector('.brandC'); if (inp) inp.click(); return; }
+    rememberColor(c);
+  });
+  $('pkColors').addEventListener('input', function (e) { if (e.target.classList.contains('brandC')) setBrandLive(e.target.value, false); });
+  $('pkColors').addEventListener('change', function (e) { if (e.target.classList.contains('brandC')) { setBrandLive(e.target.value, true); rememberColor('brand'); } });
+  $('mkPickX').onclick = function () { $('mkPick').hidden = true; $('newMk').classList.remove('on'); };
   $('mkPick').addEventListener('click', function (e) {
     var b = e.target.closest('[data-ic]'); if (!b) return;
     startPlace(b.getAttribute('data-ic'));
   });
   function startPlace(ic) {
-    $('mkPick').hidden = true; sel = null;
+    $('mkPick').hidden = true; $('newMk').classList.remove('on'); sel = null;
     placing = mkDefaults(ic); placing.pick = ic;
-    $('placeBox').hidden = false; $('newDoor').disabled = true; $('newMk').disabled = true;
+    if (placing.kind === 'floor' && PF.indexOf(placing.icon) >= 0) { lastArrow = placing.icon; LS('igni_mk_arrow', lastArrow); renderAddArrow(); }
+    $('placeBox').hidden = false; setAddBusy(true);
     $('placeT').textContent = 'Postavljanje: ' + (MK_NAME[ic] || 'oznaka');
     var onFloor = placing.mount === 'floor';
-    $('placeP').innerHTML = onFloor ? 'Klikni <b>na pod</b> u panorami, tamo gdje oznaka treba da stoji. Smjer i veličinu podesiš poslije.'
+    $('placeP').innerHTML = onFloor ? 'Klikni <b>na pod</b> u panorami, tamo gdje strelica treba da stoji. Kuda vodi, smjer i veličinu podesiš odmah poslije.'
       : 'Klikni u panorami gdje da stoji oznaka. Izgled, položaj (uspravno / pod / zid) i animaciju podesiš poslije.';
-    hint(onFloor ? 'Klikni na pod gdje da stoji oznaka.' : 'Klikni gdje da stoji oznaka.');
+    hint(onFloor ? 'Klikni na pod gdje da stoji strelica. (Esc = odustani)' : 'Klikni gdje da stoji oznaka. (Esc = odustani)');
     V.setHandles(null); V.select(null);
     $('pv').classList.add('placing');
     renderDoors(); refreshHotspots();
   }
   function cancelPlace(silent) {
-    $('mkPick').hidden = true;
+    $('mkPick').hidden = true; $('newMk').classList.remove('on');
     if (!placing) return;
-    placing = null; $('placeBox').hidden = true; $('newDoor').disabled = false; $('newMk').disabled = false;
+    placing = null; $('placeBox').hidden = true; setAddBusy(false);
     $('pv').classList.remove('placing');
     if (!silent) { hint(''); renderDoors(); refreshHotspots(); }
   }
@@ -710,22 +923,71 @@
     }, 900);
     cancelPlace(true); hint('');
     var body = { kind: p.kind, points: [[lon, lat]], icon: p.icon, label: '', target_id: null, arrive: 'auto',
-                 action: p.action, color: p.color, style: p.style, mount: mount, anim: p.anim, scale: 1, rot: 0, label_always: false };
+                 action: p.action, color: p.color, style: p.style, mount: mount, anim: p.anim, scale: 1, rot: 0, label_always: !!p.label_always, sub: '' };
     api('POST', '/scenes/' + cur.id + '/hotspots', body).then(function (r) {
       if (!r.ok) { toast(r.error, 'err'); renderDoors(); return; }
       T.hotspots.push(r.hotspot); sel = r.hotspot.id; applyPo(r);
       renderDoors(); refreshHotspots();
-      if (body.action === 'scene') { toast('Oznaka postavljena — izaberi kuda vodi.'); setTimeout(function () { $('mkTarget').focus(); }, 50); }
+      if (body.action === 'scene') { toast((body.kind === 'floor' ? 'Strelica postavljena' : 'Oznaka postavljena') + ' — izaberi kuda vodi.'); setTimeout(function () { $('mkTarget').focus(); }, 50); }
       else { toast('Oznaka postavljena — upiši naslov i tekst.'); setTimeout(function () { $('mkLabel').focus(); }, 50); }
     });
   }
+
+  // ───────── strelica nazad: iz ciljne panorame u ovu, isti izgled, okrenuta prema ovoj panorami ─────────
+  function planDims(f) {
+    return f && f.plan_url ? [f.plan_w, f.plan_h] : [GRID_W, Math.round(GRID_W * ((f && f.area_h) || 25) / ((f && f.area_w) || 40))];
+  }
+  function makeBackArrow(h) {
+    var t = h.target_id ? scene(h.target_id) : null; if (!t) return;
+    var from = cur, c = hsCenter(h), w = V.panoToWorld(c.lon, c.lat), yawBack = null;
+    if (from.x != null && t.x != null && t.plan_offset != null && from.floor_id === t.floor_id) {
+      var dm = planDims(floor(t.floor_id)), dx = (from.x - t.x) * dm[0], dy = (from.y - t.y) * dm[1];
+      if (Math.hypot(dx, dy) > 1) yawBack = Math.atan2(dx, -dy) * 180 / Math.PI - t.plan_offset;
+    }
+    if (yawBack == null && from.plan_offset != null && t.plan_offset != null) yawBack = w.yaw + from.plan_offset - t.plan_offset + 180;
+    goThrough(h).then(function () {
+      if (cur !== t) return;
+      if (yawBack == null) yawBack = V.getView().yaw + 180;
+      var mount = mkMount(h), pitch = mount === 'floor' ? -28 : -4;
+      var p = V.worldToPano(yawBack, pitch);
+      var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
+      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
+      api('POST', '/scenes/' + t.id + '/hotspots', body).then(function (r) {
+        if (!r.ok) return toast(r.error, 'err');
+        T.hotspots.push(r.hotspot); sel = r.hotspot.id; applyPo(r); renderDoors(); refreshHotspots();
+        V.animateTo({ yaw: yawBack, pitch: mount === 'floor' ? -22 : 0 }, 600);
+        toast('Strelica nazad u „' + from.name + '“ je postavljena — provjeri da stoji tačno u pravcu.');
+      });
+    });
+  }
+  $('mkBack').onclick = function () { var h = curMk(); if (h) makeBackArrow(h); };
+  // isti izgled na sve iste oznake u turi
+  $('mkApplyAll').onclick = function () {
+    var h = curMk(); if (!h) return;
+    var fl = h.kind === 'floor', prem = isPrem(h);
+    var all = T.hotspots.filter(function (x) {
+      if (x.id === h.id || !isMk(x) || x.kind !== h.kind) return false;
+      if (fl) return true;
+      return prem ? x.style === h.style : !isPrem(x);
+    });
+    if (!all.length) return toast(fl ? 'Nema drugih strelica u turi.' : 'Nema drugih ovakvih oznaka u turi.');
+    var st = fl ? { icon: h.icon, color: h.color, anim: h.anim, scale: h.scale, opacity: h.opacity }
+                : { style: h.style, color: h.color, anim: h.anim, scale: h.scale, opacity: h.opacity };
+    if (!fl && prem) st.mount = h.mount;
+    setTimeout(function () { $('mOk').className = 'btn primary'; }, 0);
+    confirmBox(fl ? 'Isti izgled na sve strelice?' : 'Isti izgled na sve ovakve oznake?',
+      (fl ? 'Oblik strelice, boja, animacija i veličina' : 'Izgled, boja, animacija i veličina') + ' kopiraju se na još ' + all.length + ' u cijeloj turi (sve panorame). Kuda vode i natpisi ostaju isti.', 'Primijeni', function () {
+      return Promise.all(all.map(function (x) { return api('PUT', '/hotspots/' + x.id, st).then(function (d) { if (d.ok) for (var k in d.hotspot) x[k] = d.hotspot[k]; return d.ok; }); }))
+        .then(function (r) { refreshHotspots(); renderDoors(); toast('Izgled primijenjen na ' + r.filter(Boolean).length + '.'); return true; });
+    });
+  };
 
   // radnja na klik (pregled, dugme „Isprobaj“)
   function runAction(h) {
     if (!h) return Promise.resolve();
     var a = isMk(h) ? (h.action || 'scene') : 'scene';
     if (a === 'scene') return goThrough(h);
-    if (a === 'info') { V.showInfo({ title: h.label, text: h.info }); return Promise.resolve(); }
+    if (a === 'info') { V.showInfo({ title: h.label, text: h.info, prem: isPrem(h), color: h.color }); return Promise.resolve(); }
     if (a === 'url') { if (h.url) window.open(h.url, '_blank', 'noopener'); else toast('Oznaka nema link.', 'err'); }
     return Promise.resolve();
   }
@@ -754,12 +1016,12 @@
   $('dGo').onclick = function () { goThrough(door(sel)); };
   $('dDel').onclick = function () {
     var h = door(sel); if (!h) return;
-    var mk = isMk(h), nm = h.label || (mk ? mkName(h) : 'bez natpisa');
-    confirmBox(mk ? 'Obrisati oznaku?' : 'Obrisati vrata?', '„' + nm + '“' + (targetName(h) ? ' → ' + targetName(h) : ''), 'Obriši', function () {
+    var mk = isMk(h), nm = h.label || (mk ? mkName(h) : 'Prolaz');
+    confirmBox(mk ? (h.kind === 'floor' ? 'Obrisati strelicu?' : 'Obrisati oznaku?') : 'Obrisati prolaz?', '„' + nm + '“' + (targetName(h) ? ' → ' + targetName(h) : ''), 'Obriši', function () {
       return api('DELETE', '/hotspots/' + h.id).then(function (d) {
         if (!d.ok) return d.error;
         T.hotspots = T.hotspots.filter(function (x) { return x.id !== h.id; });
-        sel = null; applyPo(d); renderDoors(); refreshHotspots(); toast(mk ? 'Oznaka obrisana.' : 'Vrata obrisana.'); return true;
+        sel = null; applyPo(d); renderDoors(); refreshHotspots(); toast(mk ? (h.kind === 'floor' ? 'Strelica obrisana.' : 'Oznaka obrisana.') : 'Prolaz obrisan.'); return true;
       });
     });
   };
@@ -788,10 +1050,10 @@
     sel = o.redrawId || null;
     drawing = { points: [], redrawId: o.redrawId || null, pendingTarget: o.pendingTarget || null };
     V.setHandles(null); V.setDraft({ points: [] });
-    $('drawBox').hidden = false; $('newDoor').disabled = true; $('newMk').disabled = true; $('doorForm').hidden = true; $('mkForm').hidden = true;
+    $('drawBox').hidden = false; setAddBusy(true); $('doorForm').hidden = true; $('mkForm').hidden = true;
     updateDrawUi();
-    hint(o.redrawId ? 'Precrtavanje: klikći nove uglove vrata.' :
-      (o.pendingTarget ? 'Povratna vrata prema „' + esc((scene(o.pendingTarget) || {}).name) + '“: klikći uglove vrata.' : 'Klikći uglove vrata. Završi klikom na prvu (narandžastu) tačku ili Enter.'));
+    hint(o.redrawId ? 'Precrtavanje: klikći nove uglove prolaza.' :
+      (o.pendingTarget ? 'Prolaz nazad prema „' + esc((scene(o.pendingTarget) || {}).name) + '“: klikći uglove otvora.' : 'Klikći uglove otvora. Završi klikom na prvu (narandžastu) tačku ili Enter.'));
     renderDoors();
   }
   function updateDrawUi() {
@@ -802,7 +1064,7 @@
   function cancelDraw(silent) {
     if (!drawing) return;
     drawing = null; V.setDraft(null);
-    $('drawBox').hidden = true; $('newDoor').disabled = false; $('newMk').disabled = false;
+    $('drawBox').hidden = true; setAddBusy(false);
     if (!silent) { hint(''); renderDoors(); refreshHotspots(); }
   }
   function finishDraw() {
@@ -816,7 +1078,7 @@
     cancelDraw(true); hint('');
     if (d.redrawId) {
       var h = door(d.redrawId);
-      saveDoor(h, { points: pts }, 'Vrata precrtana.').then(function () { sel = h.id; renderDoors(); refreshHotspots(); });
+      saveDoor(h, { points: pts }, 'Prolaz precrtan.').then(function () { sel = h.id; renderDoors(); refreshHotspots(); });
       return;
     }
     var body = { points: pts, label: '', target_id: null, arrive: 'auto' };
@@ -825,8 +1087,8 @@
       if (!r.ok) { toast(r.error, 'err'); renderDoors(); return; }
       T.hotspots.push(r.hotspot); sel = r.hotspot.id; applyPo(r);
       renderDoors(); refreshHotspots();
-      if (!d.pendingTarget) { toast('Vrata nacrtana — izaberi kuda vode.'); setTimeout(function () { $('dTarget').focus(); }, 50); }
-      else toast('Povratna vrata napravljena.');
+      if (!d.pendingTarget) { toast('Prolaz nacrtan — izaberi kuda vodi.'); setTimeout(function () { $('dTarget').focus(); }, 50); }
+      else toast('Prolaz nazad napravljen.');
     });
   }
   $('drawDone').onclick = finishDraw;
@@ -867,7 +1129,7 @@
   function goThrough(h) {
     if (!h) return Promise.resolve();
     var t = h.target_id ? scene(h.target_id) : null;
-    if (!t) { toast((isMk(h) ? 'Ova oznaka' : 'Ova vrata') + ' još ne vode nigdje — izaberi „Vodi u“.', 'err'); return Promise.resolve(); }
+    if (!t) { toast((isMk(h) ? (h.kind === 'floor' ? 'Ova strelica' : 'Ova oznaka') : 'Ovaj prolaz') + ' još ne vodi nigdje — izaberi „Vodi u“.', 'err'); return Promise.resolve(); }
     V.hideInfo();
     var c = hsCenter(h), w = V.panoToWorld(c.lon, c.lat);
     var arrive = null;
@@ -1012,9 +1274,18 @@
     });
   };
 
+  // sekcije forme (otvoreno / zatvoreno) — pamti se
+  Array.prototype.forEach.call(document.querySelectorAll('.mf-sec'), function (d) {
+    var k = 'igni_sec_' + d.closest('.door-form').id + '_' + d.getAttribute('data-s'), v = LS(k);
+    if (v === '1') d.open = true; else if (v === '0') d.open = false;
+    d.addEventListener('toggle', function () { LS(k, d.open ? '1' : '0'); });
+  });
+
   // start
   loadTour().then(function () {
     if (!T) return;
+    IgniPano.setBrand(brandHex());
+    renderAddArrow();
     if (!scene(SID0)) { location.href = P + '/panel/tura/' + TID; return; }
     $('trSel').value = T.transition || 'walk';
     $('backLink').href = P + '/panel/tura/' + TID + '#f=' + scene(SID0).floor_id;

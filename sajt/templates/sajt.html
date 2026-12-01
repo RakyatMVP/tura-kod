@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="sr-Latn-ME">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D TOUR — 360° virtuelne ture · Podgorica</title>
+<meta name="description" content="3D TOUR pravi 360° virtuelne ture za hotele, restorane, nekretnine i poslovne prostore. Ugradnja na vaš sajt i objava na Google mapi.">
+{% if preview %}<meta name="robots" content="noindex">{% endif %}
+<meta property="og:type" content="website">
+<meta property="og:title" content="3D TOUR — 360° virtuelne ture">
+<meta property="og:description" content="Virtuelne ture 360° za hotele, restorane, nekretnine i poslovne prostore. Ugradnja na vaš sajt i Google mapa.">
+<meta property="og:url" content="{{ site }}/">
+<meta property="og:image" content="{{ site }}{{ share }}">
+<meta name="theme-color" content="#111916">
+<link rel="icon" href="{{ assets }}/sajt-favicon.svg?v={{ ver }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ assets }}/sajt.css?v={{ ver }}">
+</head>
+<body>
+{% if preview %}<div class="pv-note">PREGLED ZA ADMINE · <a href="{{ prefix }}/panel#sajt">nazad u panel</a></div>{% endif %}
+
+<a class="skip" href="#sadrzaj" data-t="skip">Preskoči na sadržaj</a>
+
+<!-- ═════════ ZAGLAVLJE ═════════ -->
+<header class="hdr" id="hdr">
+  <div class="hdr-in">
+    <a class="hdr-logo logo-slot" href="#pocetna" aria-label="3D TOUR — početna">{{ logo|safe }}</a>
+    <nav class="hdr-nav" aria-label="Glavni meni">
+      <a href="#pocetna" class="pill on" data-sec="pocetna"><b>01</b> <span data-t="nav1">POČETNA</span></a>
+      <a href="#usluge" class="pill" data-sec="usluge"><b>02</b> <span data-t="nav2">USLUGE</span></a>
+{% if tours %}      <a href="#ture" class="pill" data-sec="ture"><b>03</b> <span data-t="nav3">TURE</span></a>{% endif %}
+      <a href="#kontakt" class="pill" data-sec="kontakt"><b>04</b> <span data-t="nav4">KONTAKT</span></a>
+    </nav>
+    <div class="lang" role="group" aria-label="Jezik / Language">
+      <button type="button" id="lang-me" data-lang="me" class="on" aria-pressed="true">ME</button>
+      <button type="button" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+    <button type="button" class="hdr-menu" id="menu-btn" aria-expanded="false" aria-controls="mnav" aria-label="Meni">
+      <i></i><i></i><i></i><i></i>
+    </button>
+  </div>
+</header>
+
+<!-- mobilni meni -->
+<div class="mnav" id="mnav" hidden>
+  <nav aria-label="Meni">
+    <a href="#pocetna"><b>01</b><span data-t="nav1">POČETNA</span></a>
+    <a href="#usluge"><b>02</b><span data-t="nav2">USLUGE</span></a>
+{% if tours %}    <a href="#ture"><b>03</b><span data-t="nav3">TURE</span></a>{% endif %}
+    <a href="#kontakt"><b>04</b><span data-t="nav4">KONTAKT</span></a>
+  </nav>
+  <p class="mnav-foot">office@3dtour.me · +382 69 190 410</p>
+</div>
+
+<main id="sadrzaj">
+
+<!-- ═════════ HERO: panorama koja se sama okreće ═════════ -->
+<section class="hero" id="pocetna" aria-label="Početna">
+  <img class="hero-poster{% if hero.kind == 'img' %} hero-still{% endif %}" src="{{ hero.poster }}" alt="" aria-hidden="true">
+{% if hero.kind == 'pano' %}  <div class="hero-pano" id="hero-pano" aria-hidden="true"
+       data-low="{{ hero.low }}" data-high="{{ hero.high or '' }}" data-yaw="0" data-pitch="-9"></div>
+{% endif %}  <div class="hero-tint" aria-hidden="true"></div>
+
+  <div class="hero-in wrap">
+    <h1 class="hero-h" aria-label="Uđite u prostor">
+      <span class="ln"><span data-t="h1a">UĐITE U</span></span>
+      <span class="ln"><span data-t="h1b">PROSTOR</span></span>
+    </h1>
+    <p class="hero-p" data-t="heroP">3D TOUR pravi 360° virtuelne ture za hotele, restorane, nekretnine i poslovne prostore. Tura radi na vašem sajtu sa našeg servera i na Google mapi.</p>
+    <div class="hero-btns">
+      <a class="btn btn-light" href="{{ '#ture' if tours else '#usluge' }}" data-t="heroBtn">POGLEDAJ TURE</a>
+      <a class="btn-sq btn-light" href="#uvod" aria-label="Dalje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a>
+    </div>
+  </div>
+
+  {% if not hero.custom %}<div class="hero-live" aria-hidden="true"><i></i><span data-t="live">360° · PODGORICA · SNIMLJENO DRONOM</span></div>{% endif %}
+
+  <div class="marq" aria-hidden="true">
+    <div class="marq-tr">
+      <span data-t="m1">VIRTUELNA TURA 360°</span><em>→</em><span data-t="m2">UGRADNJA NA VAŠ SAJT</span><em>→</em><span data-t="m3">GOOGLE STREET VIEW</span><em>✱</em><span data-t="m4">SNIMANJE DRONOM 360°</span><em>→</em><span data-t="m5">TLOCRT I MINI-MAPA</span><em>✱</em><span data-t="m6">HOTELI · RESTORANI · NEKRETNINE</span><em>→</em>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ UVOD: rečenica sa „tabletama“ ═════════ -->
+<section class="intro wrap" id="uvod" aria-label="Uvod">
+  <p class="intro-p" data-th="intro">PRETVARAMO <span class="tag">PROSTOR</span> U <span class="tag">ISKUSTVO</span> KOJE SE OBILAZI SA <span class="tag">TELEFONA</span> I <span class="tag">RAČUNARA</span>. SNIMAMO <span class="tag">360° PANORAME</span>, POVEZUJEMO IH U <span class="tag">ŠETNJU</span> I STAVLJAMO IH NA <span class="tag">VAŠ SAJT</span> I NA <span class="tag">GOOGLE MAPU</span>.</p>
+</section>
+
+<!-- ═════════ BROJKE (mreža sa krstićima) ═════════ -->
+<section class="stats" aria-label="Brojke">
+  <div class="stats-g">
+    <div class="st"><b><span class="cnt" data-to="72">72</span> MP</b><small data-t="s1">REZOLUCIJA JEDNE PANORAME</small></div>
+    <div class="st"><b><span class="cnt" data-to="360">360</span>°</b><small data-t="s2">POGLED U SVAKOM SMJERU</small></div>
+    <div class="st"><b><span class="cnt" data-to="28">28</span></b><small data-t="s3">FORMATA UGRADNJE NA SAJT</small></div>
+    <div class="st"><b><span class="cnt" data-to="0">0</span></b><small data-t="s4">APLIKACIJA ZA INSTALIRANJE</small></div>
+    <i class="x x1"></i><i class="x x2"></i><i class="x x3"></i><i class="x x4"></i><i class="x x5"></i>
+    <i class="x y1"></i><i class="x y2"></i><i class="x y3"></i><i class="x y4"></i><i class="x y5"></i>
+  </div>
+</section>
+
+<!-- ═════════ USLUGE: naslov koji se boji + prstenovi ═════════ -->
+<section class="svc-intro wrap" id="usluge" aria-label="Usluge">
+  <div class="svc-txt">
+    <p class="eyebrow" data-t="eyebrow">PUNA USLUGA</p>
+    <h2 class="scrub" id="scrub" data-t="h2">PET USLUGA.<br>JEDNA TURA.</h2>
+    <p class="mono-p" data-t="svcLead">Pet usluga koje rade zajedno:</p>
+    <p class="mono-p" data-th="svcP1">Snimamo prostor kao |virtuelnu turu 360°| i povezujemo panorame u šetnju sa tlocrtom. Turu |ugrađujemo na vaš sajt| tako da radi sa našeg servera.</p>
+    <p class="mono-p" data-th="svcP2">Istu turu objavljujemo na |Google mapi| i u |Street View-u|, a |dronom| pokazujemo lokaciju i okolinu iz vazduha.</p>
+    <p class="mono-p mute" data-t="svcFormula">PROSTOR + 360° PANORAME + ŠETNJA + VAŠ SAJT + GOOGLE</p>
+    <a class="btn btn-line" href="#kontakt"><span data-t="meet">Javite nam se</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a>
+  </div>
+  <div class="rings-w" aria-hidden="true"><canvas id="rings"></canvas></div>
+</section>
+
+<!-- ═════════ KARTICE USLUGA (slažu se jedna preko druge) ═════════ -->
+<section class="cards" aria-label="Pet usluga">
+  <article class="card" style="--bg:var(--c1);--fg:var(--ink);--i:0">
+    <div class="card-in">
+      <div class="card-n">01</div>
+      <div class="card-b">
+        <h3 data-t="c1h">VIRTUELNA TURA 360°</h3>
+        <ul class="chips"><li data-t="c1t1">INSTA360 X5 · 72 MP</li><li data-t="c1t2">ŠETNJA KROZ PROSTOR</li><li data-t="c1t3">TLOCRT I MINI-MAPA</li><li data-t="c1t4">ANIMIRANE OZNAKE</li></ul>
+        <p data-t="c1p">Snimamo svaku prostoriju u punih 360°. Panorame povezujemo vratima i strelicama, pa se kroz prostor šeta kao uživo. Uz turu idu tlocrt sa etažama, mini-mapa i kompas.</p>
+        <a class="btn btn-dark" href="{{ tours[0].url if tours else '#kontakt' }}"{% if tours %} target="_blank" rel="noopener"{% endif %}><span data-t="c1b">POGLEDAJ PRIMJER</span></a>
+      </div>
+      <figure class="card-img"><img src="{{ svc[1] }}" alt="Podgorica iz vazduha, pogled na Hram Hristovog Vaskrsenja" loading="lazy"></figure>
+    </div>
+  </article>
+  <article class="card" style="--bg:var(--c2);--fg:var(--ink);--i:1">
+    <div class="card-in">
+      <div class="card-n">02</div>
+      <div class="card-b">
+        <h3 data-t="c2h">UGRADNJA NA VAŠ SAJT</h3>
+        <ul class="chips"><li data-t="c2t1">KOD ZA UGRADNJU</li><li data-t="c2t2">RADI SA NAŠEG SERVERA</li><li data-t="c2t3">28 FORMATA</li><li data-t="c2t4">TELEFON I RAČUNAR</li></ul>
+        <p data-t="c2p">Dobijate jedan red koda koji zalijepite na svoj sajt. Tura radi sa našeg servera, pa vaš sajt ostaje brz, a mi brinemo o hostingu i izmjenama. Birate jedan od 28 formata prikaza.</p>
+        <a class="btn btn-dark" href="#kontakt"><span data-t="c2b">FORMATI UGRADNJE</span></a>
+      </div>
+      <figure class="card-img"><img src="{{ svc[2] }}" alt="Stambeni blokovi u Podgorici iz vazduha" loading="lazy"></figure>
+    </div>
+  </article>
+  <article class="card" style="--bg:var(--c3);--fg:#f2f4f3;--i:2">
+    <div class="card-in">
+      <div class="card-n">03</div>
+      <div class="card-b">
+        <h3 data-t="c3h">GOOGLE MAPA I STREET VIEW</h3>
+        <ul class="chips"><li data-t="c3t1">GOOGLE MAPS</li><li data-t="c3t2">STREET VIEW</li><li data-t="c3t3">PROFIL FIRME</li><li data-t="c3t4">GPS I SMJER</li></ul>
+        <p data-t="c3p">Turu objavljujemo na Google mapi, na profilu vaše firme. Svaka panorama dobija tačan položaj i smjer, pa kupci ulaze u vaš prostor direktno iz Google pretrage.</p>
+        <a class="btn btn-dark" href="#kontakt"><span data-t="c3b">KAKO TO IZGLEDA</span></a>
+      </div>
+      <figure class="card-img"><img src="{{ svc[3] }}" alt="Pogled pravo dolje sa drona na krovove i ulicu" loading="lazy"></figure>
+    </div>
+  </article>
+  <article class="card" style="--bg:var(--c4);--fg:#f2f4f3;--i:3">
+    <div class="card-in">
+      <div class="card-n">04</div>
+      <div class="card-b">
+        <h3 data-t="c4h">SNIMANJE DRONOM 360°</h3>
+        <ul class="chips"><li data-t="c4t1">POGLED IZ VAZDUHA</li><li data-t="c4t2">LOKACIJA I OKOLINA</li><li data-t="c4t3">NEKRETNINE I PLACEVI</li><li data-t="c4t4">MALA PLANETA</li></ul>
+        <p data-t="c4p">Dron podiže pogled iznad objekta i pokazuje lokaciju, okolinu i pristup. Panorama Podgorice na vrhu ove stranice snimljena je upravo tako.</p>
+        <a class="btn btn-dark" href="#pocetna"><span data-t="c4b">POGLEDAJ PANORAMU</span></a>
+      </div>
+      <figure class="card-img"><img src="{{ svc[4] }}" alt="Panorama Podgorice kao mala planeta" loading="lazy"></figure>
+    </div>
+  </article>
+  <article class="card" style="--bg:var(--c5);--fg:#f2f4f3;--i:4">
+    <div class="card-in">
+      <div class="card-n">05</div>
+      <div class="card-b">
+        <h3 data-t="c5h">ZA KOGA RADIMO</h3>
+        <ul class="chips"><li data-t="c5t1">HOTELI I APARTMANI</li><li data-t="c5t2">RESTORANI I KAFIĆI</li><li data-t="c5t3">NEKRETNINE</li><li data-t="c5t4">PRODAVNICE I SALONI</li><li data-t="c5t5">POSLOVNI PROSTORI</li></ul>
+        <p data-t="c5p">Tura najviše pomaže tamo gdje kupac želi da vidi prostor prije nego što dođe: sobu prije rezervacije, stan prije razgledanja, restoran prije večere.</p>
+        <a class="btn btn-light" href="#kontakt"><span data-t="c5b">ZAKAŽI SNIMANJE</span></a>
+      </div>
+      <figure class="card-img"><img src="{{ svc[5] }}" alt="Kuće sa crvenim krovovima u Podgorici" loading="lazy"></figure>
+    </div>
+  </article>
+</section>
+
+<!-- ═════════ KLIJENTI (pali se u Panelu kad ih bude dovoljno) ═════════ -->
+{% if clients_on %}<section class="clients wrap" id="klijenti" aria-label="Klijenti">
+  <h2 class="sec-h" data-t="clientsH">NAŠI KLIJENTI</h2>
+  <div class="cl-g">
+{% for c in clients %}    <div class="cl"><img src="{{ c.url }}" alt="{{ c.name }}" loading="lazy"></div>
+{% endfor %}  </div>
+</section>{% endif %}
+
+<!-- ═════════ GALERIJA TURA (vuče se, sama klizi) ═════════ -->
+{% if tours %}<section class="gal{% if tours|length < 4 %} few{% endif %}" id="ture" aria-label="Naše ture">
+  <div class="gal-hd wrap">
+    <h2 class="sec-h" data-t="galH">NAŠE TURE</h2>
+    <span class="gal-hint" data-t="galHint">← POVUCI →</span>
+  </div>
+  <div class="gal-vp" id="gal-vp" tabindex="0" aria-label="Galerija tura">
+    <div class="gal-tr" id="gal-tr">
+{% for t in tours %}      <a class="gc" href="{{ t.url }}" target="_blank" rel="noopener"><div class="gc-m"><span>{{ t.client or '360°' }}</span><span data-me="{{ t.n_me }}" data-en="{{ t.n_en }}">{{ t.n_me }}</span></div>{% if t.card %}<img src="{{ t.card }}" alt="{{ t.name }}" loading="lazy">{% endif %}<h3>{{ t.name }}</h3></a>
+{% endfor %}    </div>
+  </div>
+</section>{% endif %}
+
+<!-- ═════════ KONTAKT ═════════ -->
+<section class="contact" id="kontakt" aria-label="Kontakt">
+  <div class="contact-in wrap">
+    <div class="ct-l">
+      <h2 class="sec-h" data-t="ctH">ZAKAŽITE SNIMANJE</h2>
+      <p class="ct-sub" data-t="ctSub">HOTELI · RESTORANI · NEKRETNINE · POSLOVNI PROSTORI</p>
+      <p class="mono-p" data-t="ctP">Pozovite ili pišite. Dogovorimo termin, snimimo prostor i za par dana dobijate gotovu turu sa linkom i kodom za ugradnju.</p>
+      <div class="ct-mail">
+        <span class="ct-lbl" data-t="mailLbl">E-POŠTA</span>
+        <span class="ct-val" id="mail-office">office@3dtour.me</span>
+        <button type="button" class="copy" data-copy="office@3dtour.me" data-t="copy">KOPIRAJ</button>
+      </div>
+    </div>
+    <div class="ct-r">
+      <div class="person">
+        <div class="p-top"><b>Nikola Radulović</b><span>nikola@3dtour.me</span></div>
+        <span class="p-tel">+382 69 190 410</span>
+        <div class="p-btns">
+          <a class="btn btn-dark" href="tel:+38269190410" data-t="call">POZOVI</a>
+          <a class="btn btn-line" href="https://wa.me/38269190410" target="_blank" rel="noopener">WHATSAPP</a>
+          <button type="button" class="copy" data-copy="+382 69 190 410" data-t="copy">KOPIRAJ</button>
+        </div>
+      </div>
+      <div class="person">
+        <div class="p-top"><b>Igor Gogić</b><span>igor@3dtour.me</span></div>
+        <span class="p-tel">+382 67 010 629</span>
+        <div class="p-btns">
+          <a class="btn btn-dark" href="tel:+38267010629" data-t="call">POZOVI</a>
+          <a class="btn btn-line" href="https://wa.me/38267010629" target="_blank" rel="noopener">WHATSAPP</a>
+          <button type="button" class="copy" data-copy="+382 67 010 629" data-t="copy">KOPIRAJ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ═════════ PODNOŽJE ═════════ -->
+<footer class="ftr">
+  <div class="ftr-in wrap">
+    <div class="ftr-logo logo-slot" aria-hidden="true">{{ logo|safe }}</div>
+    <div class="ftr-cols">
+      <div><span class="ct-lbl" data-t="fNav">MENI</span><a href="#pocetna" data-t="nav1">POČETNA</a><a href="#usluge" data-t="nav2">USLUGE</a>{% if tours %}<a href="#ture" data-t="nav3">TURE</a>{% endif %}<a href="#kontakt" data-t="nav4">KONTAKT</a></div>
+      <div><span class="ct-lbl" data-t="fCt">KONTAKT</span><span>office@3dtour.me</span><span>+382 69 190 410</span><span>+382 67 010 629</span></div>
+      <div><span class="ct-lbl" data-t="fWhere">GDJE SMO</span><span data-t="fCity">Podgorica, Crna Gora</span><span>3dtour.me</span></div>
+    </div>
+  </div>
+  <div class="ftr-bot wrap"><span>© 2026 3D TOUR</span><a href="#pocetna" class="totop" data-t="top">NA VRH ↑</a></div>
+</footer>
+
+<script src="{{ assets }}/sajt.js?v={{ ver }}"></script>
+</body>
+</html>

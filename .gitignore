@@ -1,0 +1,7 @@
+*.db
+*.db-*
+*.log
+*.jpg
+*.png
+.*
+!.gitignore

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tura · {{ app_name }} {{ brand }}</title>
+<link rel="stylesheet" href="{{ prefix }}/static/tura.css?v={{ ver }}">
+</head>
+<body class="editor" data-prefix="{{ prefix }}" data-tour-id="{{ tour_id }}" data-maps-key="{{ maps_key }}">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="igG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb36b"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 40 40">
+      <rect x=".5" y=".5" width="39" height="39" rx="11" fill="#1a1e25" stroke="#2b323c"/>
+      <path d="M7 25.5a13 4.6 0 0 1 26 0" fill="none" stroke="url(#igG)" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+      <path d="M20.3 7.5c3.6 3.9 5.3 7 5.3 9.8a5.6 5.6 0 0 1-11.2 0c0-2 1-3.8 2.5-5.2.2 1.7 1.1 2.8 2.3 3.2-.7-2.6-.4-5.1 1.1-7.8z" fill="url(#igG)"/>
+      <path d="M33 25.5a13 4.6 0 0 1-26 0" fill="none" stroke="url(#igG)" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5 12l7-7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12l7 7 7-7"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12h.01"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M3 16.5L16.5 3 21 7.5 7.5 21zM7 12.5l2 2M10 9.5l1.5 1.5M13 6.5l2 2M5.5 15l1.5 1.5"/></symbol>
+    <symbol id="i-magnet" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 3v8a6 6 0 0 0 12 0V3M6 3h4v8a2 2 0 0 0 4 0V3h4M6 7h4M14 7h4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="i-dim" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 7v10M20 7v10M4 12h16M7 9.5L4 12l3 2.5M17 9.5l3 2.5-3 2.5"/></symbol>
+    <symbol id="i-origin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M3 4h18v16H3zM3 12h7v8M14 4v6h7"/></symbol>
+  </defs>
+</svg>
+
+<header class="ed-top">
+  <a class="btn ghost sm" href="{{ prefix }}/panel#ture">← Ture</a>
+  <div class="ed-title">
+    <b id="tName">…</b>
+    <span id="tClient"></span>
+  </div>
+  <button class="btn sm pub-btn" id="tPublish"><span class="pub-dot"></span><span id="tPubTxt">Objavi</span></button>
+  <button class="btn sm g-btn" id="tGoogle" title="Objava ture na Google mapi (Street View)"><svg class="ic"><use href="#i-globe"/></svg><span id="tGoogleTxt">Google mapa</span></button>
+  <button class="btn sm" id="tLook" title="Meni sa grbom, naslov i dugmad za klijenta">Izgled za klijenta</button>
+  <button class="btn sm" id="tSettings">Podešavanja ture</button>
+</header>
+
+<div class="ed-main">
+
+  <!-- RASPORED -->
+  <section class="ed-left">
+    <div class="floor-tabs" id="floorTabs"></div>
+    <div class="stage-bar" id="stageBar">
+      <button class="tb" id="tbScale" title="Razmjera etaže — bez nje nema metara"><svg><use href="#i-ruler"/></svg><span id="tbScaleTxt">Razmjera</span></button>
+      <span class="tb-sep"></span>
+      <button class="tb tog" id="tbGrid" title="Mreža u metrima"><svg><use href="#i-grid"/></svg>Mreža</button>
+      <button class="tb tog" id="tbSnap" title="Snap — panorame uskaču na mrežu (drži Shift za slobodno)"><svg><use href="#i-magnet"/></svg>Snap</button>
+      <select class="tb-sel" id="tbStep" title="Korak snapa">
+        <option value="5">5 cm</option><option value="10">10 cm</option><option value="20">20 cm</option><option value="25">25 cm</option>
+        <option value="30">30 cm</option><option value="40">40 cm</option><option value="50">50 cm</option><option value="60">60 cm</option>
+        <option value="70">70 cm</option><option value="80">80 cm</option><option value="90">90 cm</option><option value="100">1 m</option>
+      </select>
+      <span class="tb-sep"></span>
+      <label class="tb-lab" title="Kote do najbližih panorama dok pomjeraš (ili kad je panorama izabrana)"><svg><use href="#i-dim"/></svg>Kote
+        <select class="tb-sel" id="tbDims"><option value="0">ne</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
+        <select class="tb-sel" id="tbDimType" title="Vrsta kota"><option value="d">kose</option><option value="xy">X / Y</option></select>
+      </label>
+      <span class="tb-sep"></span>
+      <button class="tb tog" id="tbMeasure" title="Izmjeri dužinu: klikni dvije tačke"><svg><use href="#i-ruler"/></svg>Mjeri</button>
+      <button class="tb tog" id="tbOrigin" title="Ishodište mreže (0,0): klikni tačku na planu, npr. ugao zgrade"><svg><use href="#i-origin"/></svg>Ishodište</button>
+      <span class="tb-sep"></span>
+      <button class="tb tog" id="tbMap" title="Google satelitska mapa ispod rasporeda — za tačne GPS koordinate panorama"><svg><use href="#i-globe"/></svg>Mapa</button>
+    </div>
+    <div class="stage-wrap" id="stageWrap">
+      <div class="gmap-layer" id="gmapLayer" hidden><div class="gmap" id="gmap"></div></div>
+      <div class="stage" id="stage">
+        <img id="planImg" alt="" draggable="false" hidden>
+        <svg id="gridSvg" class="mgrid" preserveAspectRatio="none"></svg>
+        <svg id="links" class="links" preserveAspectRatio="none"></svg>
+        <svg id="ovl" class="ovl" preserveAspectRatio="none"></svg>
+        <div id="dots"></div>
+      </div>
+      <div class="sel-box" id="selBox" hidden>
+        <b id="selName"></b>
+        <label>X <input class="input num" id="selX" type="text" inputmode="decimal"> m</label>
+        <label>Y <input class="input num" id="selY" type="text" inputmode="decimal"> m</label>
+        <span class="sel-hint">strelice ← ↑ → ↓ pomjeraju za korak</span>
+        <span class="sel-geo mono" id="selGeo" hidden></span>
+      </div>
+      <div class="tool-hint" id="toolHint" hidden></div>
+      <div class="map-box" id="mapBox" hidden>
+        <div class="mb-head"><b>Mapa · <span id="mbFloor"></span></b><span><button type="button" class="icon-btn sm" id="mbMin" title="Smanji / proširi ovaj prozorčić">–</button><button type="button" class="icon-btn sm" id="mbClose" title="Isključi mapu">✕</button></span></div>
+        <div class="mb-seg" id="mbSeg" title="Lijevo: poravnavaš plan preko mape · Desno: mapa je zaključana iza, pomjeraš panorame">
+          <span class="mb-knob"></span>
+          <button type="button" data-m="map"><svg><use href="#i-globe"/></svg>Mapa</button>
+          <button type="button" data-m="plan"><svg><use href="#i-grid"/></svg>Raspored</button>
+        </div>
+        <div id="mbAlign">
+          <div class="mb-search" id="mbSearch"></div>
+          <div class="mb-row"><input class="input" id="mbCoord" placeholder="ili: koordinate / link sa Google mapa" spellcheck="false"><button type="button" class="btn sm" id="mbGo">Idi</button></div>
+          <p class="mb-hint"><b>Mapa:</b> prevuci van plana i zumiraj točkićem — slobodno, do cijelog grada. Kad nađeš zgradu, klikni <b>Dovedi plan ovdje</b>.<br>
+            <b>Plan:</b> uhvati ga mišem i prevuci da legne na zgradu. <b>Shift + točkić</b>, kompas ili dugmad ispod = okretanje. Plan je uvijek u pravoj veličini (metri).</p>
+          <div class="mb-row"><button type="button" class="btn sm" id="mbHere">Dovedi plan ovdje</button></div>
+          <div class="mb-row rot"><span>Okretanje</span>
+            <button type="button" class="btn sm" data-rot="-1">−1°</button><button type="button" class="btn sm" data-rot="-0.1">−0,1°</button>
+            <input class="input num" id="mbRot" inputmode="decimal">
+            <button type="button" class="btn sm" data-rot="0.1">+0,1°</button><button type="button" class="btn sm" data-rot="1">+1°</button></div>
+          <div class="mb-row" id="mbCopyRow" hidden><span>Isto kao</span><select class="tb-sel" id="mbCopySel"></select><button type="button" class="btn sm" id="mbCopyGo">Primijeni</button></div>
+          <div class="mb-acts"><button type="button" class="btn primary sm" id="mbSave">Sačuvaj mapu</button><button type="button" class="btn sm ghost" id="mbCancel">Otkaži</button></div>
+        </div>
+        <div id="mbView">
+          <p class="mb-ok" id="mbOk"></p>
+          <p class="mb-hint">Mapa je <b>zaključana iza</b>. Pomjeraj panorame kao i inače — GPS koordinate se same ispravljaju. Za novo poravnanje prebaci prekidač na <b>Mapa</b>.</p>
+          <div class="mb-acts"><button type="button" class="btn sm" id="mbList">Koordinate</button>
+            <button type="button" class="btn sm ghost" id="mbRemove">Skini sa mape</button></div>
+        </div>
+        <div class="mb-row op"><span>Plan</span><input type="range" id="mbOp" min="0" max="1" step="0.05"><span>Mapa</span></div>
+        <p class="mb-err" id="mbErr" hidden></p>
+      </div>
+      <div class="cmp-w" id="cmpW" title="Sjever: uhvati i okreni kompas da crvena strelica pokazuje sjever na planu (Shift = po 15°)">
+        <svg viewBox="0 0 100 100" id="cmpSvg">
+          <circle cx="50" cy="50" r="47" class="cw-bg"/>
+          <g id="cmpRose">
+            <g class="cw-ticks"></g>
+            <path d="M50 12L59 50H41z" class="cw-n"/><path d="M50 88L59 50H41z" class="cw-s"/>
+            <circle cx="50" cy="50" r="4" class="cw-c"/>
+            <text x="50" y="10.5" class="cw-l">S</text>
+          </g>
+        </svg>
+        <button class="cmp-lab" id="cmpLab">Sjever ?</button>
+      </div>
+      <div class="zoom-ctl">
+        <button class="icon-btn" id="zIn" title="Približi"><svg><use href="#i-plus"/></svg></button>
+        <button class="icon-btn" id="zOut" title="Udalji"><svg><use href="#i-minus"/></svg></button>
+        <button class="icon-btn" id="zFit" title="Cijeli plan"><svg><use href="#i-fit"/></svg></button>
+      </div>
+      <div class="stage-hint" id="stageHint"></div>
+      <div class="drop-overlay" id="dropOverlay" hidden><div>Pusti slike — dodaju se na ovu etažu</div></div>
+    </div>
+  </section>
+
+  <!-- DESNI PANEL -->
+  <aside class="ed-side">
+
+    <div class="ed-block">
+      <div class="ed-block-head">
+        <h3>Etaža</h3>
+        <button class="btn sm" id="floorAdd"><svg class="ic"><use href="#i-plus"/></svg>Dodaj etažu</button>
+      </div>
+      <div class="floor-row">
+        <b id="floorName">…</b>
+        <div class="floor-acts">
+          <button class="icon-btn" id="floorRename" title="Preimenuj"><svg><use href="#i-edit"/></svg></button>
+          <button class="icon-btn" id="floorUp" title="Pomjeri lijevo/gore"><svg><use href="#i-up"/></svg></button>
+          <button class="icon-btn" id="floorDown" title="Pomjeri desno/dolje"><svg><use href="#i-down"/></svg></button>
+          <button class="icon-btn danger" id="floorDel" title="Obriši etažu"><svg><use href="#i-trash"/></svg></button>
+        </div>
+      </div>
+
+      <div class="plan-box" id="planBox">
+        <div class="plan-empty" id="planEmpty">
+          <svg class="ic-lg"><use href="#i-plan"/></svg>
+          <div>
+            <b>Tlocrt (opciono)</b>
+            <span>PDF, JPG ili PNG. Bez tlocrta raspored je mreža.</span>
+          </div>
+          <button class="btn sm" id="planUpBtn">Ubaci</button>
+        </div>
+        <div class="plan-has" id="planHas" hidden>
+          <img id="planThumb" alt="">
+          <div><b>Tlocrt</b><span id="planInfo"></span></div>
+          <div class="plan-acts">
+            <button class="btn sm" id="planReplace">Zamijeni</button>
+            <button class="btn sm danger" id="planRemove">Ukloni</button>
+          </div>
+        </div>
+        <div class="plan-busy" id="planBusy" hidden><span class="spin"></span>Obrađujem tlocrt…</div>
+        <input type="file" id="planInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" hidden>
+      </div>
+    </div>
+
+    <div class="ed-block grow">
+      <div class="ed-block-head">
+        <h3>Panorame <span class="count" id="scCount"></span></h3>
+        <button class="btn primary sm" id="upBtn"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+      </div>
+      <input type="file" id="upInput" accept="image/jpeg,image/png,image/webp,image/tiff,.jpg,.jpeg,.png,.webp,.tif,.tiff" multiple hidden>
+
+      <div class="drop-zone" id="dropZone">
+        Prevuci 360° slike ovdje ili klikni <b>Upload</b><br>
+        <small>JPG/PNG, odnos 2:1, do 100 MB po slici</small>
+      </div>
+
+      <div class="queue" id="queue"></div>
+      <div class="sc-list" id="scList"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- Meni panorame -->
+<div class="pop" id="pop" hidden></div>
+
+<!-- Modal -->
+<div class="modal-back" id="modalBack" hidden>
+  <form class="modal" id="modal" novalidate>
+    <h3 id="mTitle"></h3>
+    <p class="sub" id="mSub"></p>
+    <div id="mBody"></div>
+    <div class="msg err" id="mErr" hidden></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="mCancel">Otkaži</button>
+      <button type="submit" class="btn primary" id="mOk">Sačuvaj</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="{{ prefix }}/static/jbar.js?v={{ ver }}"></script>
+<script src="{{ prefix }}/static/tura-edit.js?v={{ ver }}"></script>
+</body>
+</html>

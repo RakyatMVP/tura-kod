@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ tour_name }} · 360° virtuelna tura</title>
+<meta name="description" content="360° virtuelna tura{% if client %} — {{ client }}{% endif %}">
+<meta property="og:title" content="{{ tour_name }} — 360° virtuelna tura">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ page_url }}">
+{% if cover %}<meta property="og:image" content="{{ cover }}">{% endif %}
+<meta name="theme-color" content="#0c0e11">
+<link rel="stylesheet" href="{{ prefix }}/static/javna.css?v={{ ver }}">
+</head>
+<body data-prefix="{{ prefix }}" data-code="{{ code }}">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="j-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="j-full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="j-exit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="j-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="j-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 12h14"/></symbol>
+    <symbol id="j-map" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></symbol>
+    <symbol id="j-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="j-layers" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <div class="pv" id="pv"></div>
+
+  <!-- meni sa lijeve strane (grb + sobe po etažama) — uključuje se u „Izgled za klijenta“ -->
+  <nav class="smenu" id="smenu" hidden>
+    <div class="sm-logo" id="smLogo"></div>
+    <div class="sm-list" id="smList"></div>
+  </nav>
+  <button class="sm-x" id="smX" title="Sakrij meni" aria-label="Sakrij meni" hidden><svg><use href="#j-x"/></svg></button>
+  <button class="jbtn glass sm-open" id="smOpen" title="Meni" aria-label="Meni" hidden><svg><use href="#j-list"/></svg></button>
+
+  <div class="top-left glass" id="tTitle">
+    <div class="t-tour" id="tTour">{{ tour_name }}</div>
+    <div class="t-room" id="tRoom"></div>
+  </div>
+
+  <div class="top-right">
+    <button class="jbtn glass" id="bList" title="Sve sobe" aria-label="Sve sobe"><svg><use href="#j-list"/></svg></button>
+    <button class="jbtn glass" id="bFull" title="Preko cijelog ekrana" aria-label="Preko cijelog ekrana"><svg><use href="#j-full"/></svg></button>
+  </div>
+
+  <div class="floors glass" id="floors" hidden></div>
+
+  <div class="minimap glass" id="mm" hidden>
+    <div class="mm-head"><span id="mmFloor"></span><button class="mm-x" id="mmClose" aria-label="Sakrij mapu"><svg><use href="#j-x"/></svg></button></div>
+    <canvas id="mmCanvas"></canvas>
+  </div>
+  <button class="jbtn glass mm-open" id="mmOpen" title="Mapa" aria-label="Mapa" hidden><svg><use href="#j-map"/></svg></button>
+
+  <div class="zoom glass">
+    <button class="jbtn" id="zIn" aria-label="Približi"><svg><use href="#j-plus"/></svg></button>
+    <button class="jbtn" id="zOut" aria-label="Udalji"><svg><use href="#j-minus"/></svg></button>
+  </div>
+
+  <div class="jbar" id="jbar" hidden></div>
+
+  <div class="brand">Virtuelna tura <b>IGNI</b></div>
+  <div class="jtoast" id="jtoast"></div>
+
+  {% if admin_preview %}
+  <div class="admin-banner">Tura <b>nije objavljena</b> — vidiš je samo zato što si prijavljen kao admin.</div>
+  {% endif %}
+
+  <aside class="drawer" id="drawer" hidden>
+    <div class="dr-head"><b>Sobe</b><button class="jbtn" id="drClose" aria-label="Zatvori"><svg><use href="#j-x"/></svg></button></div>
+    <div class="dr-body" id="drBody"></div>
+  </aside>
+  <div class="drawer-scrim" id="scrim" hidden></div>
+
+  <div class="intro" id="intro">
+    <div class="intro-ring"></div>
+    <div class="intro-t">{{ tour_name }}</div>
+    <div class="intro-s">360° virtuelna tura</div>
+  </div>
+</div>
+
+<script src="{{ prefix }}/static/pano-viewer.js?v={{ ver }}"></script>
+<script src="{{ prefix }}/static/jbar.js?v={{ ver }}"></script>
+<script src="{{ prefix }}/static/javna.js?v={{ ver }}"></script>
+</body>
+</html>

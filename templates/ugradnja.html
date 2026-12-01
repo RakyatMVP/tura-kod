@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ tour_name }} · primjeri ugradnje 360° ture</title>
+<meta name="theme-color" content="#f5f6f8">
+<link rel="stylesheet" href="{{ prefix }}/static/ugradnja.css?v={{ ver }}">
+</head>
+<body data-url="{{ tour_url }}" data-name="{{ tour_name }}" data-pano="{{ pano }}" data-card="{{ card }}"
+      data-yaw="{{ yaw }}" data-pitch="{{ pitch }}" style="--acc: {{ accent }}">
+
+{% if admin_preview %}
+<div class="adm">Tura još <b>nije objavljena</b> — ovu stranicu sada vidiš samo ti (kao admin). Klijentu proradi kad uključiš „Objavljena“.</div>
+{% endif %}
+
+<header class="hd">
+  <div class="wrap hd-in">
+    <div class="brand"><span class="ring"></span><span>{{ app_name }} <b>{{ brand }}</b></span></div>
+    <a class="btn ghost sm" href="{{ tour_url }}" target="_blank" rel="noopener">Otvori turu ↗</a>
+  </div>
+</header>
+
+<section class="intro wrap">
+  <p class="kick">Primjeri ugradnje 360° ture</p>
+  <h1>{{ tour_name }}</h1>
+  {% if client %}<p class="cl">{{ client }}</p>{% endif %}
+  <ol class="steps">
+    <li><b>Izaberite format</b><span>Pregledajte primjere ispod. Klik na <i>▶ Pokreni</i> pokreće pravu turu u tom okviru.</span></li>
+    <li><b>Kliknite „Kopiraj kod“</b><span>Ispod primjera koji vam se dopada.</span></li>
+    <li><b>Zalijepite na svoj sajt</b><span>WordPress: blok <i>Prilagođeni HTML</i> · Wix: <i>Embed → Embed code</i> · ostali: polje za HTML kod.</span></li>
+  </ol>
+  <div class="linkbox">
+    <div><b>Samo link</b><span>Za WhatsApp, Facebook, Instagram, e-mail — tamo se ne ubacuje kod, nego link.</span></div>
+    <div class="copy-row"><input class="mono" id="tourUrl" readonly value="{{ tour_url }}"><button class="btn" id="copyUrl" type="button">Kopiraj link</button></div>
+  </div>
+</section>
+
+<nav class="bar" id="bar">
+  <div class="wrap bar-in">
+    <div class="chips" id="chips"></div>
+    <div class="dev" id="dev" role="group" aria-label="Pregled na">
+      <button type="button" class="on" data-dev="desk">Računar</button>
+      <button type="button" data-dev="phone">Telefon</button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap" id="list"></main>
+
+<footer class="ft wrap">
+  <span>{{ app_name }} {{ brand }}</span>
+  <span>Tura radi dok je objavljena. Ako dobijete novi link, zamijenite i kod na sajtu.</span>
+</footer>
+
+<div class="toast" id="toast" hidden></div>
+<script src="{{ prefix }}/static/ugradnja.js?v={{ ver }}"></script>
+</body>
+</html>

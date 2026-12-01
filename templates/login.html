@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prijava · {{ app_name }} {{ brand }}</title>
+<link rel="stylesheet" href="{{ prefix }}/static/tura.css?v={{ ver }}">
+</head>
+<body class="login-page" data-prefix="{{ prefix }}">
+
+<form class="login-card" id="loginForm" novalidate>
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id="igG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb36b"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient></defs>
+      <rect x=".5" y=".5" width="39" height="39" rx="11" fill="#1a1e25" stroke="#2b323c"/>
+      <path d="M7 25.5a13 4.6 0 0 1 26 0" fill="none" stroke="url(#igG)" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+      <path d="M20.3 7.5c3.6 3.9 5.3 7 5.3 9.8a5.6 5.6 0 0 1-11.2 0c0-2 1-3.8 2.5-5.2.2 1.7 1.1 2.8 2.3 3.2-.7-2.6-.4-5.1 1.1-7.8z" fill="url(#igG)"/>
+      <path d="M33 25.5a13 4.6 0 0 1-26 0" fill="none" stroke="url(#igG)" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <div class="brand-name">{{ app_name }}</div>
+      <div class="brand-sub">{{ brand }}</div>
+    </div>
+  </div>
+
+  <h1>Prijava</h1>
+  <p class="lead">Pristup samo za administratore.</p>
+
+  <label class="field">
+    <span>Korisničko ime</span>
+    <input class="input" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+  </label>
+
+  <label class="field">
+    <span>Šifra</span>
+    <div class="pw">
+      <input class="input" type="password" name="password" id="password" autocomplete="current-password">
+      <button type="button" class="pw-eye" id="pwEye" title="Prikaži šifru" aria-label="Prikaži šifru">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </label>
+
+  <label class="check">
+    <input type="checkbox" id="remember" checked>
+    Zapamti me 30 dana
+  </label>
+
+  <div class="msg err" id="err" hidden></div>
+
+  <button class="btn primary block" id="btn" type="submit">Prijavi se</button>
+  <div class="login-foot">{{ app_name }} {{ brand }}</div>
+</form>
+
+<script>
+(function () {
+  var P = document.body.getAttribute('data-prefix');
+  var form = document.getElementById('loginForm');
+  var errBox = document.getElementById('err');
+  var btn = document.getElementById('btn');
+  var pw = document.getElementById('password');
+
+  document.getElementById('pwEye').onclick = function () {
+    pw.type = pw.type === 'password' ? 'text' : 'password';
+    pw.focus();
+  };
+
+  function showErr(t) { errBox.textContent = t; errBox.hidden = !t; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var u = document.getElementById('username').value.trim();
+    var p = pw.value;
+    if (!u || !p) { showErr('Upišite korisničko ime i šifru.'); return; }
+    showErr('');
+    btn.disabled = true; btn.textContent = 'Prijavljujem…';
+    fetch(P + '/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Tura': '1' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ username: u, password: p, remember: document.getElementById('remember').checked })
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false, error: 'Greška servera (' + r.status + ').' }; });
+    }).then(function (d) {
+      if (d.ok) { location.href = P + '/panel'; return; }
+      showErr(d.error || 'Prijava nije uspjela.');
+      pw.value = ''; pw.focus();
+      btn.disabled = false; btn.textContent = 'Prijavi se';
+    }).catch(function () {
+      showErr('Nema veze sa serverom. Provjerite internet.');
+      btn.disabled = false; btn.textContent = 'Prijavi se';
+    });
+  });
+})();
+</script>
+</body>
+</html>

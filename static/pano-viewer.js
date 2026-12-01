@@ -1,0 +1,1158 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   IGNI 360 prikazivač — Virtuelna tura IGNI (faza 3, 23.10.2026; oznake: ikone, strelica na podu, info kartica)
+   Čisti WebGL, BEZ biblioteka (nema Three.js, nema CDN-a).
+   Koristi ga editor panorame (scena-edit.js), a u fazi 4 i javni pregled ture.
+
+   KOORDINATE (sve u stepenima):
+     lon/lat  = tačka NA SLICI (ekvirektangularna: lon -180..180 lijevo→desno, lat -90..90 dolje→gore).
+                Vrata se pamte ovako, pa uvijek "stoje" na istom mjestu na slici.
+     yaw/pitch = smjer pogleda u PROSTORU (posle ispravke horizonta: tilt/roll).
+   Ispravka: prostor = Ry(pan) · Rx(tilt) · Rz(roll) · slika
+   ═══════════════════════════════════════════════════════════════════════════ */
+(function (global) {
+  'use strict';
+  var D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  var FOV_MIN = 30, FOV_MAX = 105, FOV_DEF = 70;
+
+  // ───────── vektori / matrice ─────────
+  function dirOf(lon, lat) {
+    var l = lon * D2R, p = lat * D2R, c = Math.cos(p);
+    return [Math.sin(l) * c, Math.sin(p), -Math.cos(l) * c];
+  }
+  function lonLatOf(v) {
+    var n = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+    return [Math.atan2(v[0], -v[2]) * R2D, Math.asin(Math.max(-1, Math.min(1, v[1] / n))) * R2D];
+  }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function norm(a) { var n = Math.sqrt(dot(a, a)) || 1; return [a[0] / n, a[1] / n, a[2] / n]; }
+  function rotX(a) { var c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [1, 0, 0, 0, c, -s, 0, s, c]; }
+  function rotY(a) { var c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [c, 0, s, 0, 1, 0, -s, 0, c]; }
+  function rotZ(a) { var c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [c, -s, 0, s, c, 0, 0, 0, 1]; }
+  function mul(A, B) {
+    var C = [];
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++)
+      C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+    return C;
+  }
+  function mv(M, v) { return [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]]; }
+  function mtv(M, v) { return [M[0] * v[0] + M[3] * v[1] + M[6] * v[2], M[1] * v[0] + M[4] * v[1] + M[7] * v[2], M[2] * v[0] + M[5] * v[1] + M[8] * v[2]]; }
+  function slerp(a, b, t) {
+    var d = Math.max(-1, Math.min(1, dot(a, b))), w = Math.acos(d);
+    if (w < 1e-4) return norm([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+    var s = Math.sin(w), k1 = Math.sin((1 - t) * w) / s, k2 = Math.sin(t * w) / s;
+    return [a[0] * k1 + b[0] * k2, a[1] * k1 + b[1] * k2, a[2] * k1 + b[2] * k2];
+  }
+  function wrapLon(x) { x = ((x + 180) % 360 + 360) % 360 - 180; return x; }
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+  // ───────── ikone oznaka (24×24, linija) ─────────
+  var ICONS = {
+    'arrow-up': 'M12 19V5M5 12l7-7 7 7',
+    'arrow-right': 'M5 12h14M12 5l7 7-7 7',
+    'arrow-left': 'M19 12H5M12 19l-7-7 7-7',
+    'arrow-down': 'M12 5v14M19 12l-7 7-7-7',
+    'arrow-ur': 'M7 17L17 7M8.5 7H17v8.5',
+    'arrow-ul': 'M17 17L7 7M15.5 7H7v8.5',
+    'chevron-up': 'M5.5 15.5L12 9l6.5 6.5',
+    'chevrons-up': 'M17 11l-5-5-5 5M17 18l-5-5-5 5',
+    'stairs-up': 'M3 20h5v-5h5v-5h5V5h3M15 3h6v6',
+    'stairs-down': 'M3 5h5v5h5v5h5v5h3M21 15v6h-6',
+    'circle': 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15',
+    'target': 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+    'enter': 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14.5 12h.01',
+    'info': 'M12 10.5v6.5M12 7h.01',
+    'dot': '',
+    'plus': 'M12 5v14M5 12h14',
+    'question': 'M9.2 9a2.9 2.9 0 0 1 5.6 1c0 2-2.8 2.8-2.8 2.8M12 17h.01',
+    'star': 'M12 3.8l2.5 5.1 5.6.8-4 3.9 1 5.6L12 16.6l-5.1 2.6 1-5.6-4-3.9 5.6-.8z',
+    'warning': 'M12 9v4.5M12 17h.01M10.3 4.2L2.8 17.5a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z',
+    'camera': 'M4 8h3l2-3h6l2 3h3v11H4zM12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+    'pin': 'M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11zM12 7.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8',
+    'play': 'M9 6.5v11l9-5.5z',
+    'link': 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    'eye': 'M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6',
+    'home': 'M3.5 11.5L12 4.5l8.5 7M6 10v10h12V10M10 20v-5.5h4V20',
+    'bed': 'M3 19V6M3 15h18M21 19v-6a2 2 0 0 0-2-2h-8.5v4M7 13a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 1 0 0 3.2',
+    'sofa': 'M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM5.5 18v2M18.5 18v2',
+    'kitchen': 'M4 10h16M5 10v7a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-7M2 12h2M20 12h2M9.5 7c0-1.2 1-1.6 1-2.8M14 7c0-1.2 1-1.6 1-2.8',
+    'bath': 'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V5.6A1.6 1.6 0 0 1 9.2 5.4M7.5 19l-1 2M16.5 19l1 2',
+    'car': 'M4 16v-4l2.2-5h11.6L20 12v4zM4 12h16M7 16v2.5M17 16v2.5M7.5 14h.01M16.5 14h.01',
+    'tree': 'M12 21v-5M12 3l6 7.5h-3l4 5.5H5l4-5.5H6z'
+  };
+  var COLORS = { orange: '#ff7a2e', white: '#ffffff', dark: 'rgba(14,16,20,.82)', blue: '#3b82f6', green: '#22c55e',
+                 red: '#ef4444', yellow: '#facc15', purple: '#a855f7' };
+  function colorCss(c) { return COLORS[c] || (/^#[0-9a-f]{6}$/i.test(c || '') ? c : COLORS.orange); }
+  function isLight(c) {
+    if (c === 'dark') return false;
+    var hx = colorCss(c); if (hx.charAt(0) !== '#') return false;
+    var r = parseInt(hx.substr(1, 2), 16), g = parseInt(hx.substr(3, 2), 16), b = parseInt(hx.substr(5, 2), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.64;
+  }
+  // ikona kao SVG; style: badge (bijeli znak na boji) | ring | bare (znak u boji)
+  function iconSvg(name, color, style) {
+    style = style || 'badge';
+    var col = colorCss(color);
+    if (name === '_floor') return shapeSvg('arrow', color);
+    var ink = style === 'badge' ? (isLight(color) ? '#16181c' : '#fff') : (color === 'dark' ? (style === 'ring' ? '#fff' : '#16181c') : col);
+    if (ANIM_ICONS[name]) {
+      var cut = style === 'badge' ? col : (color === 'dark' ? '#fff' : 'rgba(0,0,0,.32)');
+      return '<svg viewBox="0 0 24 24" overflow="visible">' + ANIM_ICONS[name].replace(/\{I\}/g, ink).replace(/\{C\}/g, cut) + '</svg>';
+    }
+    var sw = style === 'bare' ? 2.7 : 2.3;
+    if (name === 'dot') return '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="' + (style === 'bare' ? 7 : 4.5) + '" fill="' + ink + '"/></svg>';
+    var fill = (name === 'play') ? ink : 'none';
+    return '<svg viewBox="0 0 24 24"><path d="' + (ICONS[name] || ICONS.info) + '" fill="' + fill + '" stroke="' + ink +
+      '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  // ───────── ANIMIRANE IKONE (hotel / stan): {I} = boja znaka, {C} = boja podloge (izrezi) ─────────
+  var D = function (sec) { return ' style="animation-delay:' + sec + 's"'; };
+  var ANIM_ICONS = {
+    'a-house':
+      '<circle class="ga-smoke" cx="16.4" cy="4.4" r="1.1" fill="{I}"/><circle class="ga-smoke" cx="16.4" cy="4.4" r="1.1" fill="{I}"' + D(.8) + '/>' +
+      '<circle class="ga-smoke" cx="16.4" cy="4.4" r="1.1" fill="{I}"' + D(1.6) + '/>' +
+      '<rect x="15.1" y="5.6" width="2.5" height="4.4" fill="{I}"/>' +
+      '<path d="M3.6 12.4 12 5.4l8.4 7V20a1 1 0 0 1-1 1H4.6a1 1 0 0 1-1-1z" fill="{I}"/>' +
+      '<rect x="10.1" y="14.4" width="3.8" height="6.6" rx=".7" fill="{C}"/><rect class="ga-blink" x="15.3" y="13.5" width="2.7" height="2.7" rx=".4" fill="{C}"/>' +
+      '<rect x="6" y="13.5" width="2.7" height="2.7" rx=".4" fill="{C}"/>',
+    'a-hotel':
+      '<rect x="4.6" y="2.8" width="14.8" height="18.4" rx="1.2" fill="{I}"/>' +
+      [5, 8.2, 11.4].map(function (y, r) { return [6.9, 10.9, 14.9].map(function (x, c) {
+        return '<rect class="ga-win" x="' + x + '" y="' + y + '" width="2.2" height="2.1" rx=".3" fill="{C}"' + D(((r * 3 + c) * 0.37) % 2.2) + '/>'; }).join(''); }).join('') +
+      '<rect x="9.9" y="15" width="4.2" height="6.2" rx=".6" fill="{C}"/><rect x="3" y="20.4" width="18" height="1.4" rx=".7" fill="{I}"/>',
+    'a-bed':
+      '<text class="ga-z" x="13.5" y="9.4" font-size="4.6" font-weight="800" font-family="system-ui,sans-serif" fill="{I}">z</text>' +
+      '<text class="ga-z" x="16" y="7.4" font-size="4" font-weight="800" font-family="system-ui,sans-serif" fill="{I}"' + D(.9) + '>z</text>' +
+      '<text class="ga-z" x="18.4" y="5.4" font-size="3.4" font-weight="800" font-family="system-ui,sans-serif" fill="{I}"' + D(1.8) + '>z</text>' +
+      '<rect x="2.6" y="9.4" width="2.3" height="11.2" rx=".7" fill="{I}"/><rect x="2.6" y="14.2" width="18.8" height="4.2" rx="1.1" fill="{I}"/>' +
+      '<rect x="19.2" y="17" width="2.2" height="3.6" rx=".6" fill="{I}"/><rect x="5.8" y="11.3" width="5.4" height="2.7" rx="1.3" fill="{I}"/>',
+    'a-shower':
+      '<path d="M5.5 21V6.4a3.4 3.4 0 0 1 3.4-3.4h3.4a3.4 3.4 0 0 1 3.4 3.4v1" fill="none" stroke="{I}" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M11.6 7.2h8.2l-1.3 2.8h-5.6z" fill="{I}"/>' +
+      [12.6, 14.4, 16.2, 18].map(function (x, i) { return '<rect class="ga-drop" x="' + x + '" y="11.2" width="1.1" height="2.6" rx=".55" fill="{I}"' + D(i * 0.27) + '/>'; }).join(''),
+    'a-kitchen':
+      '<path class="ga-steam" d="M8.6 6.6c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<path class="ga-steam" d="M12 6.3c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"' + D(.7) + '/>' +
+      '<path class="ga-steam" d="M15.4 6.6c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"' + D(1.4) + '/>' +
+      '<g class="ga-lid"><rect x="4.4" y="9.1" width="15.2" height="1.7" rx=".85" fill="{I}"/><rect x="10.9" y="7.5" width="2.2" height="1.9" rx=".7" fill="{I}"/></g>' +
+      '<path d="M5 11.6h14v5.6a3.2 3.2 0 0 1-3.2 3.2H8.2A3.2 3.2 0 0 1 5 17.2z" fill="{I}"/>' +
+      '<rect x="2.2" y="12.4" width="3.4" height="1.7" rx=".85" fill="{I}"/><rect x="18.4" y="12.4" width="3.4" height="1.7" rx=".85" fill="{I}"/>',
+    'a-bath':
+      [10.5, 14, 17].map(function (x, i) { return '<circle class="ga-bubble" cx="' + x + '" cy="10.2" r="' + (1.3 - i * 0.2) + '" fill="none" stroke="{I}" stroke-width="1"' + D(i * 0.6) + '/>'; }).join('') +
+      '<path d="M5.4 12.2V6.6a2 2 0 0 1 4 0" fill="none" stroke="{I}" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<path d="M2.6 12.2h18.8v2.4a5.6 5.6 0 0 1-5.6 5.6H8.2a5.6 5.6 0 0 1-5.6-5.6z" fill="{I}"/>' +
+      '<rect x="6" y="19.4" width="1.6" height="2.2" rx=".6" fill="{I}"/><rect x="16.4" y="19.4" width="1.6" height="2.2" rx=".6" fill="{I}"/>',
+    'a-food':
+      '<g class="ga-wig1"><path d="M6.6 3v6.2a2.3 2.3 0 0 0 4.6 0V3M8.9 3v18" fill="none" stroke="{I}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+      '<g class="ga-wig2"><path d="M15.6 21V3c2.4 1.6 3.4 4.8 3.4 8.6h-3.4" fill="{I}" stroke="{I}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></g>',
+    'a-coffee':
+      '<path class="ga-steam" d="M7.6 8c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<path class="ga-steam" d="M10.6 7.6c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"' + D(.7) + '/>' +
+      '<path class="ga-steam" d="M13.6 8c-1-1.1 1-2.1 0-3.3" fill="none" stroke="{I}" stroke-width="1.3" stroke-linecap="round"' + D(1.4) + '/>' +
+      '<path d="M4 10h13v4.6A4.6 4.6 0 0 1 12.4 19.2H8.6A4.6 4.6 0 0 1 4 14.6z" fill="{I}"/>' +
+      '<path d="M17 11.6h1.4a2.4 2.4 0 0 1 0 4.8H16.4" fill="none" stroke="{I}" stroke-width="1.7"/><rect x="2.8" y="20" width="15.4" height="1.6" rx=".8" fill="{I}"/>',
+    'a-wifi':
+      '<circle cx="12" cy="18.4" r="1.7" fill="{I}"/>' +
+      ['M8.4 14.8a5.1 5.1 0 0 1 7.2 0', 'M5.4 11.8a9.3 9.3 0 0 1 13.2 0', 'M2.4 8.8a13.6 13.6 0 0 1 19.2 0'].map(function (d, i) {
+        return '<path class="ga-wf" d="' + d + '" fill="none" stroke="{I}" stroke-width="2.1" stroke-linecap="round"' + D(i * 0.3) + '/>'; }).join(''),
+    'a-elevator':
+      '<rect x="5" y="2.6" width="14" height="18.8" rx="1.6" fill="{I}"/>' +
+      '<path class="ga-up" d="M12 5.2l3.4 4H8.6z" fill="{C}"/><path class="ga-up" d="M12 18.8l3.4-4H8.6z" fill="{C}"' + D(.8) + '/>' +
+      '<rect x="7.6" y="11.3" width="8.8" height="1.4" rx=".7" fill="{C}"/>',
+    'a-pool':
+      '<path d="M8 2.8v9M14.4 2.8v9M8 5.8h6.4M8 8.8h6.4" fill="none" stroke="{I}" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<path class="ga-wave" d="M-2 15.2c2 0 2-1.7 4-1.7s2 1.7 4 1.7 2-1.7 4-1.7 2 1.7 4 1.7 2-1.7 4-1.7 2 1.7 4 1.7 2-1.7 4-1.7" fill="none" stroke="{I}" stroke-width="1.9" stroke-linecap="round"/>' +
+      '<path class="ga-wave" d="M-2 19.4c2 0 2-1.7 4-1.7s2 1.7 4 1.7 2-1.7 4-1.7 2 1.7 4 1.7 2-1.7 4-1.7 2 1.7 4 1.7 2-1.7 4-1.7" fill="none" stroke="{I}" stroke-width="1.9" stroke-linecap="round"' + D(.5) + '/>',
+    'a-parking':
+      '<g class="ga-beat"><path d="M8.2 20.4V3.8h5.4a4.6 4.6 0 0 1 0 9.2H8.2" fill="none" stroke="{I}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>',
+    'a-tv':
+      '<path d="M8.8 2.4l3.2 2.6 3.2-2.6" fill="none" stroke="{I}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="2.4" y="5" width="19.2" height="12.8" rx="1.6" fill="{I}"/><rect class="ga-tv" x="4.3" y="6.9" width="15.4" height="9" rx=".7" fill="{C}"/>' +
+      '<path d="M8.6 21.2h6.8M12 17.8v3.4" fill="none" stroke="{I}" stroke-width="1.8" stroke-linecap="round"/>',
+    'a-bell':
+      '<path class="ga-up" d="M2.4 9.6l1.8 1.3M21.6 9.6l-1.8 1.3M3.6 6.4l1.4 1.6M20.4 6.4L19 8" fill="none" stroke="{I}" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<g class="ga-ring"><path d="M4.4 17.4a7.6 7.6 0 0 1 15.2 0z" fill="{I}"/><circle cx="12" cy="8.3" r="1.4" fill="{I}"/></g>' +
+      '<rect x="2.6" y="18.2" width="18.8" height="2.2" rx="1.1" fill="{I}"/>',
+    'a-gym':
+      '<g class="ga-lift"><rect x="4.4" y="11.2" width="15.2" height="1.6" rx=".6" fill="{I}"/>' +
+      '<rect x="2.6" y="7.6" width="2.6" height="8.8" rx=".9" fill="{I}"/><rect x="5.6" y="9" width="1.9" height="6" rx=".7" fill="{I}"/>' +
+      '<rect x="18.8" y="7.6" width="2.6" height="8.8" rx=".9" fill="{I}"/><rect x="16.5" y="9" width="1.9" height="6" rx=".7" fill="{I}"/></g>',
+    'a-sun':
+      '<g class="ga-spin">' + [0, 45, 90, 135, 180, 225, 270, 315].map(function (a) {
+        return '<line x1="12" y1="2.2" x2="12" y2="4.6" transform="rotate(' + a + ' 12 12)" stroke="{I}" stroke-width="2" stroke-linecap="round"/>'; }).join('') + '</g>' +
+      '<circle cx="12" cy="12" r="4.8" fill="{I}"/>',
+    'a-sofa':
+      '<g class="ga-cush"><rect x="5" y="6.6" width="14" height="6.6" rx="2" fill="{I}"/><rect x="11.6" y="7.6" width=".8" height="4.6" rx=".4" fill="{C}"/></g>' +
+      '<rect x="2.6" y="11.6" width="18.8" height="5.4" rx="2.2" fill="{I}"/><rect x="4.6" y="17" width="1.8" height="2.6" rx=".6" fill="{I}"/>' +
+      '<rect x="17.6" y="17" width="1.8" height="2.6" rx=".6" fill="{I}"/>',
+    'a-door':
+      '<rect x="5.6" y="2.8" width="12.8" height="18.4" rx="1" fill="none" stroke="{I}" stroke-width="1.8"/>' +
+      '<g class="ga-door"><rect x="7" y="4.2" width="10" height="15.6" rx=".4" fill="{I}"/><circle cx="14.8" cy="12.4" r="1" fill="{C}"/></g>' +
+      '<rect x="3.4" y="20.4" width="17.2" height="1.4" rx=".7" fill="{I}"/>',
+    'a-info':
+      '<circle class="ga-hopdot" cx="12" cy="6.2" r="2.2" fill="{I}"/><rect x="10.5" y="10.2" width="3" height="10" rx="1.5" fill="{I}"/>',
+    'a-star':
+      '<path class="ga-twinkle" d="M12 3.2l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.5l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="{I}"/>' +
+      '<circle class="ga-up" cx="20" cy="4" r="1" fill="{I}"/><circle class="ga-up" cx="4" cy="19.4" r=".9" fill="{I}"' + D(.7) + '/>'
+  };
+  var ANIM_CSS = [
+    '.ga-smoke,.ga-z,.ga-bubble,.ga-lid,.ga-wig1,.ga-wig2,.ga-beat,.ga-ring,.ga-door,.ga-twinkle,.ga-hopdot{transform-box:fill-box}',
+    '.ga-smoke{animation:gaSmoke 2.4s ease-out infinite;transform-origin:center;opacity:0}',
+    '@keyframes gaSmoke{0%{opacity:0;transform:translate(0,0) scale(.6)}20%{opacity:.9}100%{opacity:0;transform:translate(1.6px,-5px) scale(1.5)}}',
+    '.ga-win{animation:gaWin 2.2s steps(1) infinite}.ga-blink{animation:gaWin 2.6s steps(1) infinite}',
+    '@keyframes gaWin{0%{opacity:1}50%{opacity:.35}}',
+    '.ga-z{animation:gaZ 2.7s ease-out infinite;transform-origin:center;opacity:0}',
+    '@keyframes gaZ{0%{opacity:0;transform:translate(0,0) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translate(2.4px,-5px) scale(1.15)}}',
+    '.ga-drop{animation:gaDrop 1.05s linear infinite;opacity:0}',
+    '@keyframes gaDrop{0%{opacity:0;transform:translateY(-1px)}15%{opacity:1}100%{opacity:0;transform:translateY(8px)}}',
+    '.ga-steam{animation:gaSteam 2.1s ease-out infinite;opacity:0}',
+    '@keyframes gaSteam{0%{opacity:0;transform:translateY(2px)}30%{opacity:.95}100%{opacity:0;transform:translateY(-4px)}}',
+    '.ga-lid{animation:gaLid 1.2s ease-in-out infinite;transform-origin:50% 100%}',
+    '@keyframes gaLid{0%,55%,100%{transform:none}65%{transform:translateY(-1.1px) rotate(-5deg)}75%{transform:translateY(-.6px) rotate(4deg)}85%{transform:none}}',
+    '.ga-bubble{animation:gaBubble 2s ease-out infinite;transform-origin:center;opacity:0}',
+    '@keyframes gaBubble{0%{opacity:0;transform:translateY(1px) scale(.6)}30%{opacity:1}100%{opacity:0;transform:translateY(-6px) scale(1.25)}}',
+    '.ga-wig1,.ga-wig2{animation:gaWig 1.4s ease-in-out infinite;transform-origin:50% 100%}.ga-wig2{animation-direction:reverse}',
+    '@keyframes gaWig{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}',
+    '.ga-wf{animation:gaWf 1.8s ease-in-out infinite}@keyframes gaWf{0%,100%{opacity:.25}40%{opacity:1}}',
+    '.ga-up{animation:gaUpD 1.6s ease-in-out infinite}@keyframes gaUpD{0%,100%{opacity:1}50%{opacity:.2}}',
+    '.ga-wave{animation:gaWave 1.6s ease-in-out infinite alternate}@keyframes gaWave{to{transform:translateX(-4px)}}',
+    '.ga-beat{animation:gaBeat 1.3s ease-in-out infinite;transform-origin:center}',
+    '@keyframes gaBeat{0%,100%{transform:scale(1)}15%{transform:scale(1.14)}30%{transform:scale(1)}45%{transform:scale(1.08)}}',
+    '.ga-tv{animation:gaTv 2.4s steps(1) infinite}@keyframes gaTv{0%{opacity:1}12%{opacity:.55}24%{opacity:1}60%{opacity:.75}70%{opacity:1}}',
+    '.ga-ring{animation:gaRing 1.6s ease-in-out infinite;transform-origin:50% 100%}',
+    '@keyframes gaRing{0%,40%,100%{transform:none}50%{transform:rotate(-13deg)}60%{transform:rotate(10deg)}70%{transform:rotate(-6deg)}80%{transform:rotate(3deg)}}',
+    '.ga-lift{animation:gaLift 1.6s ease-in-out infinite}@keyframes gaLift{0%,100%{transform:translateY(2.6px)}50%{transform:translateY(-2.6px)}}',
+    '.ga-spin{animation:gaSpin 9s linear infinite;transform-origin:12px 12px}@keyframes gaSpin{to{transform:rotate(360deg)}}',
+    '.ga-cush{animation:gaCush 1.8s ease-in-out infinite}@keyframes gaCush{0%,100%{transform:none}50%{transform:translateY(-1px)}}',
+    '.ga-door{animation:gaDoor 3.2s ease-in-out infinite;transform-origin:0% 50%}@keyframes gaDoor{0%,20%,100%{transform:scaleX(1)}45%,65%{transform:scaleX(.3)}}',
+    '.ga-hopdot{animation:gaHopDot 1.2s ease-in-out infinite}@keyframes gaHopDot{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.6px)}}',
+    '.ga-twinkle{animation:gaTw 2.4s ease-in-out infinite;transform-origin:center}@keyframes gaTw{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.12) rotate(18deg)}}',
+    '@media (prefers-reduced-motion:reduce){[class^="ga-"],[class*=" ga-"]{animation-duration:6s}}'
+  ].join('\n');
+
+  // ───────── puni oblici (Street View / Matterport stil) — 24×24, naprijed = gore ─────────
+  // f: puna površina · e: puna sa rupom (evenodd) · r: prsten (samo linija) · d: disk (providna sredina + rub) · c: stepenaste strelice (tok)
+  var SHAPES = {
+    'arrow':   { f: 'M12 .9l9.6 10.2h-5.9V23H8.3V11.1H2.4z' },
+    'nav':     { f: 'M12 1.2l9.3 20.6L12 16.6l-9.3 5.2z' },
+    'chevron': { f: 'M12 3.2l10 10.2-3.6 3.5L12 10.4l-6.4 6.5L2 13.4z' },
+    'chev2':   { c: ['M12 12.4l9 8.6-3.2 3L12 18.5 6.2 24 3 21z', 'M12 1.5l9 8.6-3.2 3L12 7.6 6.2 13.1 3 10.1z'] },
+    'chev3':   { c: ['M12 16.4l7.6 6.4-2.7 2.3L12 21l-4.9 4.1-2.7-2.3z', 'M12 8.8l7.6 6.4-2.7 2.3L12 13.4l-4.9 4.1-2.7-2.3z', 'M12 1.2l7.6 6.4-2.7 2.3L12 5.8 7.1 9.9 4.4 7.6z'] },
+    'turn-r':  { f: 'M6.5 23V12.5A6 6 0 0 1 12.5 6.5h3.5V2l7 7-7 7v-4.5h-3.5a1 1 0 0 0-1 1V23z' },
+    'turn-l':  { f: 'M17.5 23V12.5a6 6 0 0 0-6-6H8V2L1 9l7 7v-4.5h3.5a1 1 0 0 1 1 1V23z' },
+    'uturn':   { f: 'M4.5 23V9.5a7 7 0 0 1 14 0V14H22l-5.5 8-5.5-8h3.5V9.5a3 3 0 0 0-6 0V23z' },
+    'stairs-s':{ f: 'M2 22v-5h5v-5h5V7h5V2h5v20z' },
+    'steps':   { f: 'M8.6 2.5c1.9 0 2.9 2.3 2.9 5.1s-1.2 5.6-2.8 5.6-3-2.9-3-5.6.9-5.1 2.9-5.1zM6.9 14.6h3.6v2.6a1.8 1.8 0 0 1-3.6 0zM15.4 6.8c1.9 0 2.9 2.3 2.9 5.1s-1.2 5.6-2.8 5.6-3-2.9-3-5.6.9-5.1 2.9-5.1zM13.7 18.9h3.6v2.2a1.8 1.8 0 0 1-3.6 0z' },
+    'disc':    { d: 1 },
+    'ring':    { r: 1 },
+    'target-s':{ e: 'M12 1.5a10.5 10.5 0 1 0 0 21a10.5 10.5 0 1 0 0-21zM12 5.2a6.8 6.8 0 1 1 0 13.6a6.8 6.8 0 1 1 0-13.6zM12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8z' },
+    'dot-s':   { f: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z' },
+    'diamond': { f: 'M12 1.5L22.5 12 12 22.5 1.5 12z' },
+    'hex':     { f: 'M12 1.5l9.1 5.25v10.5L12 22.5l-9.1-5.25V6.75z' },
+    'plus-s':  { f: 'M9.4 2h5.2v7.4H22v5.2h-7.4V22H9.4v-7.4H2V9.4h7.4z' },
+    'star-s':  { f: 'M12 1.6l3.2 6.6 7.2 1-5.2 5.1 1.2 7.2L12 18.1l-6.4 3.4 1.2-7.2L1.6 9.2l7.2-1z' },
+    'info-s':  { e: 'M12 1.5a10.5 10.5 0 1 0 0 21a10.5 10.5 0 1 0 0-21zM10.6 10h2.8v8h-2.8zM12 5.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4z' },
+    'pin-s':   { e: 'M12 1.2a7.8 7.8 0 0 0-7.8 7.8c0 5.8 7.8 14 7.8 14s7.8-8.2 7.8-14A7.8 7.8 0 0 0 12 1.2zM12 5.8a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 1 1 0-6.4z' },
+    'play-s':  { e: 'M12 1.5a10.5 10.5 0 1 0 0 21a10.5 10.5 0 1 0 0-21zM9.6 7.2v9.6l7.6-4.8z' },
+    'warn-s':  { e: 'M12 1.8L23.2 21.6H.8zM10.7 8.6h2.6v6.4h-2.6zM12 16.4a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8z' },
+    'home-s':  { f: 'M12 1.8L1.2 11.2h3.3V22h6v-6.5h3V22h6V11.2h3.3z' },
+    'door-s':  { e: 'M4.5 22.5V3a1.5 1.5 0 0 1 1.5-1.5h12A1.5 1.5 0 0 1 19.5 3v19.5zM14.6 10.8a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z' }
+  };
+  function shapeSvg(name, color) {
+    var sh = SHAPES[name] || SHAPES.arrow, col = colorCss(color);
+    var edge = color === 'dark' ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.38)';
+    var body;
+    if (sh.f) body = '<path class="f" d="' + sh.f + '" fill="' + col + '" stroke="' + edge + '" stroke-width=".6" stroke-linejoin="round"/>';
+    else if (sh.e) body = '<path class="f" d="' + sh.e + '" fill="' + col + '" fill-rule="evenodd" stroke="' + edge + '" stroke-width=".5" stroke-linejoin="round"/>';
+    else if (sh.c) body = sh.c.map(function (d, i) {
+      return '<path class="f fl" style="animation-delay:' + (i * 0.22).toFixed(2) + 's" d="' + d + '" fill="' + col + '" stroke="' + edge + '" stroke-width=".6" stroke-linejoin="round"/>';
+    }).join('');
+    else if (sh.r) body = '<circle class="st" cx="12" cy="12" r="9" fill="none" stroke="' + col + '" stroke-width="3.4"/>' +
+      '<circle cx="12" cy="12" r="10.9" fill="none" stroke="' + edge + '" stroke-width=".5"/><circle cx="12" cy="12" r="7.1" fill="none" stroke="' + edge + '" stroke-width=".5"/>';
+    else body = '<circle class="f" cx="12" cy="12" r="10" fill="' + col + '" fill-opacity=".32"/>' +
+      '<circle class="st" cx="12" cy="12" r="10" fill="none" stroke="' + col + '" stroke-width="1.9"/>' +
+      '<circle cx="12" cy="12" r="11.1" fill="none" stroke="' + edge + '" stroke-width=".45"/>';
+    return '<svg viewBox="0 0 24 24">' + body + '</svg>';
+  }
+
+  // homografija: kvadrat B×B px → četvorougao na ekranu (TL, TR, BR, BL)  [Heckbert]
+  function quadMatrix(B, p) {
+    var x0 = p[0][0], y0 = p[0][1], x1 = p[1][0], y1 = p[1][1], x2 = p[2][0], y2 = p[2][1], x3 = p[3][0], y3 = p[3][1];
+    var dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    var den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-9) return null;
+    var g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+    var a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+    return 'matrix3d(' + [a / B, d / B, 0, g / B, b / B, e / B, 0, h / B, 0, 0, 1, 0, x0, y0, 0, 1].join(',') + ')';
+  }
+
+  // ───────── stil (ubaci se jednom) ─────────
+  var CSS = [
+    '.ipv{overflow:hidden;background:#0b0d10;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}',
+    '.ipv.drag{cursor:grabbing}.ipv.draw{cursor:crosshair}',
+    '.ipv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '.ipv svg.ipv-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}',
+    '.ipv .ipv-snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .45s ease}',
+    '.ipv .ipv-labels{position:absolute;inset:0;pointer-events:none}',
+    /* vrata: nevidljiva dok miš ne pređe preko njih — tada blijedi kvadrat */
+    '.ipv .hs{fill:rgba(255,255,255,0);stroke:rgba(255,255,255,0);stroke-width:2;stroke-linejoin:round;pointer-events:all;cursor:pointer;transition:fill .15s,stroke .15s}',
+    '.ipv .hs:hover,.ipv .hs.hover{fill:var(--ipv-hover-fill,rgba(255,255,255,.22));stroke:var(--ipv-hover-stroke,rgba(255,255,255,.9))}',
+    '@media (hover:none){.ipv .hs{fill:rgba(255,255,255,.10);stroke:rgba(255,255,255,.45)}}',
+    /* editor: vrata se uvijek vide isprekidano */
+    '.ipv.edit .hs{stroke:rgba(255,160,90,.75);stroke-dasharray:6 5;fill:rgba(255,122,46,.06)}',
+    '.ipv.edit .hs.sel{stroke:#ffb36b;stroke-dasharray:none;fill:rgba(255,122,46,.20);stroke-width:2.5}',
+    '.ipv.edit .hs.broken{stroke:#ff5f5f}',
+    /* vrata sa izgledom: boja (--hc), popuna prije (--ho) i na hover (--hh), ivica (--e0/--e1), animacija */
+    '.ipv .hs.dsty{fill:var(--hc);fill-opacity:var(--ho);stroke:var(--hc);stroke-opacity:var(--e0);transition:fill-opacity .18s,stroke-opacity .18s}',
+    '.ipv .hs.dsty:hover,.ipv .hs.dsty.hover{fill:var(--hc);fill-opacity:var(--hh);stroke:var(--hc);stroke-opacity:var(--e1)}',
+    '@media (hover:none){.ipv .hs.dsty{fill-opacity:max(var(--ho),calc(var(--hh) * .55));stroke-opacity:max(var(--e0),calc(var(--e1) * .5))}}',
+    '.ipv .hs.dsty.a-pulse{animation:ipvdpulse 1.8s ease-in-out infinite}',
+    '.ipv .hs.dsty.a-glow{animation:ipvdglow 1.8s ease-in-out infinite}',
+    '.ipv .hs.dsty.a-blink{animation:ipvdblink 1.4s ease-in-out infinite}',
+    '.ipv .hs.dsty.a-dash{stroke-opacity:max(var(--e0),.85);stroke-dasharray:12 9;stroke-width:2.5;animation:ipvddash 1s linear infinite}',
+    '.ipv .hs.dsty:hover,.ipv .hs.dsty.hover{animation-play-state:paused}',
+    '@keyframes ipvdpulse{0%,100%{fill-opacity:var(--ho)}50%{fill-opacity:max(var(--hh),calc(var(--ho) + .18))}}',
+    '@keyframes ipvdglow{0%,100%{filter:drop-shadow(0 0 0 var(--hc))}50%{filter:drop-shadow(0 0 8px var(--hc)) drop-shadow(0 0 3px var(--hc))}}',
+    '@keyframes ipvdblink{0%,100%{opacity:1}50%{opacity:.25}}',
+    '@keyframes ipvddash{to{stroke-dashoffset:-21}}',
+    /* u editoru: vrata se i dalje vide (narandžasta isprekidana ivica), izabrana pokazuju pravi izgled */
+    '.ipv.edit .hs.dsty{stroke:rgba(255,160,90,.75);stroke-opacity:1;stroke-dasharray:6 5;stroke-width:2;fill-opacity:max(var(--ho),.06)}',
+    '.ipv.edit .hs.dsty.sel{stroke:#ffb36b;stroke-dasharray:none;stroke-width:2.5;fill-opacity:var(--ho)}',
+    '.ipv.edit .hs.dsty.sel.hover{fill-opacity:var(--hh)}',
+    '.ipv.edit .hs.dsty.broken{stroke:#ff5f5f}',
+    '.ipv .ipv-draft{fill:rgba(255,122,46,.18);stroke:#ffb36b;stroke-width:2;stroke-dasharray:6 4;pointer-events:none}',
+    '.ipv .ipv-draft.open{fill:none}',
+    '.ipv .ipv-v{fill:#fff;stroke:#ff7a2e;stroke-width:2.5;pointer-events:all;cursor:move}',
+    '.ipv .ipv-v.first{fill:#ff7a2e;stroke:#fff}',
+    '.ipv .ipv-v:hover{r:8}',
+    '.ipv .ipv-grid{fill:none;stroke:rgba(0,255,200,.55);stroke-width:1;pointer-events:none}',
+    '.ipv .ipv-grid.h{stroke:rgba(0,255,200,.95);stroke-width:1.6}',
+    /* natpis iznad vrata */
+    '.ipv .ipv-lab{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;white-space:nowrap;',
+    '  padding:6px 12px 6px 10px;border-radius:999px;background:rgba(12,14,17,.72);color:#fff;font:600 14px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;',
+    '  letter-spacing:.2px;box-shadow:0 4px 16px rgba(0,0,0,.35);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.18);transition:background .15s,border-color .15s}',
+    '.ipv .ipv-lab::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--ipv-accent,#ff7a2e);vertical-align:1px;box-shadow:0 0 0 3px rgba(255,122,46,.25)}',
+    '.ipv .ipv-lab:hover,.ipv .ipv-lab.hover{background:rgba(12,14,17,.9);border-color:rgba(255,255,255,.55)}',
+    '.ipv.edit .ipv-lab.sel{border-color:#ffb36b}',
+    '.ipv .ipv-load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;color:#cfd3d8;font:500 14px system-ui,sans-serif;gap:10px;opacity:0;transition:opacity .2s}',
+    '.ipv .ipv-load.on{opacity:1}',
+    '.ipv .ipv-load i{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:#ff7a2e;animation:ipvspin .8s linear infinite}',
+    '@keyframes ipvspin{to{transform:rotate(360deg)}}',
+    '.ipv .ipv-err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffb3b3;font:500 14px system-ui,sans-serif;padding:20px;text-align:center}',
+    /* oznake: kontejner (hover) → ravan (pozicija / perspektiva) → znak (animacije) */
+    '.ipv .ipv-ico{position:absolute;left:0;top:0;width:0;height:0}',
+    '.ipv .ipv-ico-m{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:auto;cursor:pointer;will-change:transform}',
+    '.ipv .ipv-ico-b{position:relative;width:100%;height:100%;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;transition:scale .15s,box-shadow .15s;color:var(--c)}',
+    '.ipv .ipv-ico-b svg{width:56%;height:56%;overflow:visible;transition:transform .2s}',
+    '.ipv .s-badge .ipv-ico-b{background:var(--c);border:var(--bw) solid rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(0,0,0,.35)}',
+    '.ipv .s-badge.c-white .ipv-ico-b,.ipv .s-badge.c-yellow .ipv-ico-b{border-color:rgba(0,0,0,.2)}',
+    '.ipv .s-badge.c-dark .ipv-ico-b{border-color:rgba(255,255,255,.6)}',
+    '.ipv .s-ring .ipv-ico-b{background:rgba(12,14,18,.34);border:calc(var(--bw) * 1.5) solid var(--c);box-shadow:0 3px 12px rgba(0,0,0,.3)}',
+    '.ipv .s-ring.c-dark .ipv-ico-b{border-color:rgba(14,16,20,.85);background:rgba(255,255,255,.18)}',
+    '.ipv .s-bare .ipv-ico-b{background:transparent;border:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}',
+    '.ipv .s-bare .ipv-ico-b svg{width:80%;height:80%}',
+    '.ipv .k-floor .ipv-ico-b{border-radius:0}.ipv .k-floor .ipv-ico-b svg{width:100%;height:100%}',
+    '.ipv .k-floor .ipv-ico-b{filter:drop-shadow(0 3px 2px rgba(0,0,0,.3))}',
+    '.ipv .mnt.s-badge .ipv-ico-b{box-shadow:0 2px 5px rgba(0,0,0,.28)}',
+    '.ipv .ipv-ico:hover .ipv-ico-b{scale:1.13}',
+    '.ipv .ipv-ico:not(.mnt).s-badge:hover .ipv-ico-b{box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 0 5px rgba(255,255,255,.25)}',
+    '.ipv .k-floor:hover .f{fill:var(--ipv-accent,#ff7a2e)}.ipv .k-floor:hover .st{stroke:var(--ipv-accent,#ff7a2e)}',
+    '.ipv .k-floor .gh{position:absolute;inset:0;display:none;pointer-events:none}.ipv .k-floor .gh svg{width:100%;height:100%}',
+    '.ipv .k-floor.a-pulse .gh.g1{display:block;animation:ipvpulse 1.8s ease-out infinite}',
+    '.ipv .k-floor.a-ripple .gh{display:block;animation:ipvripple 2.6s ease-out infinite}.ipv .k-floor.a-ripple .gh.g2{animation-delay:1.3s}',
+    '.ipv .a-flow .fl{animation:ipvflow 1.3s ease-in-out infinite}',
+    '.ipv .a-flow:not(.i-chev2):not(.i-chev3) .ipv-ico-b{animation:ipvbounce 1.3s ease-in-out infinite}',
+    '@keyframes ipvflow{0%,100%{opacity:.22}45%{opacity:1}}',
+    /* animacije */
+    '.ipv .a-pulse .ipv-ico-b::after,.ipv .a-ripple .ipv-ico-b::after,.ipv .a-ripple .ipv-ico-b::before{content:"";position:absolute;inset:calc(var(--bw) * -1);border-radius:50%;border:var(--bw) solid var(--c);pointer-events:none}',
+    '.ipv .s-badge.c-white .ipv-ico-b::after,.ipv .s-badge.c-white .ipv-ico-b::before{border-color:#fff}',
+    '.ipv .a-pulse .ipv-ico-b::after{animation:ipvpulse 1.8s ease-out infinite}',
+    '.ipv .a-ripple .ipv-ico-b::before{animation:ipvripple 2.6s ease-out infinite}',
+    '.ipv .a-ripple .ipv-ico-b::after{animation:ipvripple 2.6s ease-out 1.3s infinite}',
+    '.ipv .k-floor.a-pulse .ipv-ico-b::after,.ipv .k-floor.a-ripple .ipv-ico-b::after,.ipv .k-floor.a-ripple .ipv-ico-b::before{display:none}',
+    '.ipv .a-breathe .ipv-ico-b{animation:ipvbreathe 2s ease-in-out infinite}',
+    '.ipv .a-bounce .ipv-ico-b{animation:ipvbounce 1.3s ease-in-out infinite}',
+    '.ipv .a-glow .ipv-ico-b{animation:ipvglow 1.8s ease-in-out infinite}',
+    '.ipv .a-blink .ipv-ico-b{animation:ipvblink 1.4s ease-in-out infinite}',
+    '@keyframes ipvpulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.9);opacity:0}}',
+    '@keyframes ipvripple{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.6);opacity:0}}',
+    '@keyframes ipvbreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}',
+    '@keyframes ipvbounce{0%,100%{translate:0 0}50%{translate:0 -26%}}',
+    '@keyframes ipvglow{0%,100%{filter:drop-shadow(0 0 1px var(--c))}50%{filter:drop-shadow(0 0 9px var(--c)) drop-shadow(0 0 3px var(--c))}}',
+    '@keyframes ipvblink{0%,100%{opacity:1}50%{opacity:.3}}',
+    /* skakutanje sa sjenkom, ljuljanje, lebdenje, otkucaj, klatno */
+    '.ipv .ipv-ico-sh{position:absolute;left:18%;width:64%;bottom:-16%;height:13%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.45),rgba(0,0,0,0));display:none;pointer-events:none}',
+    '.ipv .a-hop .ipv-ico-sh{display:block;animation:ipvhopsh 1.5s ease-in-out infinite}',
+    '.ipv .a-hop .ipv-ico-b{animation:ipvhop 1.5s ease-in-out infinite;transform-origin:50% 100%}',
+    '@keyframes ipvhop{0%,100%{translate:0 0;scale:1 1}10%{translate:0 0;scale:1.08 .9}30%{translate:0 -34%;scale:.95 1.06}48%{translate:0 -42%;scale:1 1}66%{translate:0 0;scale:1.1 .88}76%{translate:0 -6%;scale:.98 1.03}86%{translate:0 0;scale:1 1}}',
+    '@keyframes ipvhopsh{0%,10%,66%,100%{transform:scale(1);opacity:1}48%{transform:scale(.55);opacity:.45}}',
+    '.ipv .a-wobble .ipv-ico-b{animation:ipvwob 1.6s ease-in-out infinite}',
+    '@keyframes ipvwob{0%,100%{transform:rotate(0)}20%{transform:rotate(-10deg)}40%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}80%{transform:rotate(3deg)}}',
+    '.ipv .a-float .ipv-ico-b{animation:ipvfloat 3s ease-in-out infinite}',
+    '@keyframes ipvfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14%)}}',
+    '.ipv .a-heartbeat .ipv-ico-b{animation:ipvbeat 1.4s ease-in-out infinite}',
+    '@keyframes ipvbeat{0%,100%{transform:scale(1)}14%{transform:scale(1.16)}28%{transform:scale(1)}42%{transform:scale(1.1)}70%{transform:scale(1)}}',
+    '.ipv .a-swing .ipv-ico-b{animation:ipvswing 2s ease-in-out infinite;transform-origin:50% -40%}',
+    '@keyframes ipvswing{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}',
+    '.ipv .ipv-ico:hover .ipv-ico-b{animation-play-state:paused}',
+    '.ipv .ipv-ico .ipv-ico-b svg[overflow]{width:66%;height:66%}',
+    /* natpis oznake */
+    '.ipv .ipv-ico-l{position:absolute;left:0;top:0;padding:4px 10px;border-radius:999px;background:rgba(12,14,17,.8);color:#fff;font:600 12.5px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;white-space:nowrap;box-shadow:0 3px 12px rgba(0,0,0,.3);opacity:0;transition:opacity .15s;pointer-events:none}',
+    '.ipv .ipv-ico.lab .ipv-ico-l,.ipv .ipv-ico:hover .ipv-ico-l{opacity:1}',
+    '.ipv.edit .ipv-ico.sel .ipv-ico-b{outline:var(--ow) dashed #ffb36b;outline-offset:calc(var(--ow) * 1.3)}',
+    '.ipv.edit .ipv-ico.sel .ipv-ico-m{cursor:move}',
+    '.ipv.edit .ipv-ico.broken .ipv-ico-b{outline:var(--ow) solid #ff5f5f;outline-offset:calc(var(--ow) * 1.3)}',
+    '.ipv.edit .ipv-ico.k-floor.sel .ipv-ico-b{outline:0;filter:drop-shadow(0 0 2px #ffb36b) drop-shadow(0 0 5px #ffb36b) drop-shadow(0 0 1px #fff)}',
+    '.ipv.edit .ipv-ico.k-floor.broken .ipv-ico-b{outline:0;filter:drop-shadow(0 0 2px #ff5f5f) drop-shadow(0 0 4px #ff5f5f)}',
+    '.ipv.edit .ipv-ico.k-floor.sel.broken .ipv-ico-b{filter:drop-shadow(0 0 2px #ffb36b) drop-shadow(0 0 5px #ff5f5f)}',
+    /* info kartica */
+    '.ipv .ipv-card{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(420px,calc(100% - 28px));max-height:calc(100% - 48px);overflow:auto;z-index:20;',
+    '  background:rgba(16,18,22,.92);color:#f2f3f5;border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:18px 18px 16px;box-shadow:0 16px 50px rgba(0,0,0,.5);',
+    '  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:ipvcard .2s ease}',
+    '@keyframes ipvcard{from{opacity:0;transform:translate(-50%,10px)}}',
+    '.ipv .ipv-card h4{margin:0 30px 6px 0;font-size:17px;font-weight:680}',
+    '.ipv .ipv-card p{margin:0;white-space:pre-wrap;color:#d3d7dd}',
+    '.ipv .ipv-card a{display:inline-flex;margin-top:12px;padding:8px 14px;border-radius:9px;background:var(--ipv-accent,#ff7a2e);color:#1a0d04;font-weight:650;text-decoration:none}',
+    '.ipv .ipv-card button{position:absolute;right:10px;top:10px;width:30px;height:30px;border-radius:8px;border:0;background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:18px;line-height:1}',
+    '.ipv .ipv-card button:hover{background:rgba(255,255,255,.18)}',
+    '.ipv .ipv-hd{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(12,14,17,.75);color:#fff;font:600 12px system-ui,sans-serif;pointer-events:none}',
+    '.ipv .ipv-hd.on{display:flex}',
+    '.ipv .ipv-snap{transform-origin:50% 50%;z-index:5}',
+    '.ipv .ipv-black{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:6}',
+    '.ipv .ipv-load{z-index:7}',
+    /* kompas */
+    '.ipv .ipv-compass{position:absolute;right:14px;bottom:72px;width:60px;height:60px;z-index:8;cursor:pointer;border-radius:50%;',
+    '  background:rgba(14,16,20,.62);border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 20px rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform .15s}',
+    '.ipv .ipv-compass:hover{transform:scale(1.06)}',
+    '.ipv .ipv-compass svg{width:100%;height:100%;display:block}',
+    '.ipv .ipv-compass[hidden]{display:none}',
+    '.ipv .ipv-hd i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#ff7a2e;animation:ipvspin .8s linear infinite}',
+    '@keyframes ipvspin{to{transform:rotate(360deg)}}'
+  ].join('\n');
+  function injectCss() {
+    if (document.getElementById('ipv-css')) return;
+    var s = document.createElement('style'); s.id = 'ipv-css'; s.textContent = CSS + '\n' + ANIM_CSS;
+    document.head.appendChild(s);
+  }
+
+  var VS = 'attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Position = vec4(aP, 0.0, 1.0); }';
+  var FS = [
+    'precision highp float;',
+    'uniform sampler2D uTex; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform float uTx; uniform float uTy; uniform mat3 uRt;',
+    /* puna rezolucija: do 8 pločica (kolone × redovi) */
+    'uniform float uTiled; uniform vec2 uGrid; uniform vec2 uTileS; uniform vec2 uPadS;',
+    'uniform sampler2D uT0; uniform sampler2D uT1; uniform sampler2D uT2; uniform sampler2D uT3;',
+    'uniform sampler2D uT4; uniform sampler2D uT5; uniform sampler2D uT6; uniform sampler2D uT7;',
+    'varying vec2 vP;',
+    'void main(){',
+    '  vec3 d = normalize(uF + vP.x * uTx * uR + vP.y * uTy * uU);',
+    '  vec3 p = uRt * d;',
+    '  float lon = atan(p.x, -p.z);',
+    '  float lat = asin(clamp(p.y, -1.0, 1.0));',
+    '  vec2 uv = vec2(lon * 0.15915494 + 0.5, 0.5 - lat * 0.31830989);',
+    '  if (uTiled > 0.5) {',
+    '    vec2 q = vec2(fract(uv.x), clamp(uv.y, 0.0, 0.99999));',
+    '    vec2 cr = min(floor(q / uTileS), uGrid - 1.0);',
+    '    vec2 lc = uPadS + (q - cr * uTileS) / uTileS * (1.0 - 2.0 * uPadS);',
+    '    float i = cr.y * uGrid.x + cr.x;',
+    '    vec4 c;',
+    '    if (i < 0.5) c = texture2D(uT0, lc); else if (i < 1.5) c = texture2D(uT1, lc);',
+    '    else if (i < 2.5) c = texture2D(uT2, lc); else if (i < 3.5) c = texture2D(uT3, lc);',
+    '    else if (i < 4.5) c = texture2D(uT4, lc); else if (i < 5.5) c = texture2D(uT5, lc);',
+    '    else if (i < 6.5) c = texture2D(uT6, lc); else c = texture2D(uT7, lc);',
+    '    gl_FragColor = c;',
+    '  } else gl_FragColor = texture2D(uTex, uv);',
+    '}'
+  ].join('\n');
+
+  function create(el, opts) {
+    opts = opts || {};
+    injectCss();
+    el.classList.add('ipv');
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    var NS = 'http://www.w3.org/2000/svg';
+    var canvas = document.createElement('canvas');
+    var snap = document.createElement('canvas'); snap.className = 'ipv-snap';
+    var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'ipv-svg');
+    var gGrid = document.createElementNS(NS, 'g'), gHs = document.createElementNS(NS, 'g'),
+        gDraft = document.createElementNS(NS, 'g'), gHandles = document.createElementNS(NS, 'g');
+    svg.appendChild(gGrid); svg.appendChild(gHs); svg.appendChild(gDraft); svg.appendChild(gHandles);
+    var labels = document.createElement('div'); labels.className = 'ipv-labels';
+    var loader = document.createElement('div'); loader.className = 'ipv-load'; loader.innerHTML = '<i></i><span>Učitavam panoramu…</span>';
+    el.appendChild(canvas); el.appendChild(svg); el.appendChild(labels); el.appendChild(snap); el.appendChild(loader);
+
+    var gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false }) ||
+             canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+    var isGL2 = !!(gl && typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext);
+    if (!gl) {
+      var e = document.createElement('div'); e.className = 'ipv-err';
+      e.textContent = 'Ovaj uređaj/browser ne podržava WebGL — 360 prikaz nije moguć.';
+      el.appendChild(e);
+    }
+
+    // stanje
+    var S = {
+      yaw: 0, pitch: 0, fov: FOV_DEF, tilt: 0, roll: 0, pan: 0,
+      R: [1, 0, 0, 0, 1, 0, 0, 0, 1], W: 1, H: 1, dpr: 1,
+      compass: null,
+      tex: null, texW: 0, full: null, fullTex: null, fullState: '', fullSeq: 0, loaded: false, hotspots: [], draft: null, handlesFor: null, grid: false,
+      selected: null, listeners: {}, raf: 0, anim: null, loadSeq: 0
+    };
+    var prog, loc = {};
+    if (gl) {
+      var sh = function (type, src) {
+        var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      };
+      prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(prog); gl.useProgram(prog);
+      ['uTex', 'uF', 'uR', 'uU', 'uTx', 'uTy', 'uRt', 'uTiled', 'uGrid', 'uTileS', 'uPadS', 'uT0', 'uT1', 'uT2', 'uT3', 'uT4', 'uT5', 'uT6', 'uT7']
+        .forEach(function (n) { loc[n] = gl.getUniformLocation(prog, n); });
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      var aP = gl.getAttribLocation(prog, 'aP'); gl.enableVertexAttribArray(aP);
+      gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform1i(loc.uTex, 0);
+      for (var ti = 0; ti < 8; ti++) gl.uniform1i(loc['uT' + ti], ti + 1);
+      gl.uniform1f(loc.uTiled, 0);
+    }
+    var maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096;
+    var maxUnits = gl ? gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) : 0;
+    var hd = document.createElement('div'); hd.className = 'ipv-hd'; hd.innerHTML = '<i></i>Učitavam punu rezoluciju…';
+    el.appendChild(hd);
+    // kompas: S = sjever (crveno), okreće se sa pogledom; klik = okreni se ka sjeveru
+    var cmp = document.createElement('div'); cmp.className = 'ipv-compass ipv-ui'; cmp.hidden = true; cmp.title = 'Kompas — klikni da pogledaš ka sjeveru';
+    var ticks = '';
+    for (var tk = 0; tk < 360; tk += 30) ticks += '<line x1="50" y1="7" x2="50" y2="' + (tk % 90 ? 12 : 15) + '" transform="rotate(' + tk + ' 50 50)" stroke="rgba(255,255,255,' + (tk % 90 ? '.35' : '.7') + ')" stroke-width="2" stroke-linecap="round"/>';
+    cmp.innerHTML = '<svg viewBox="0 0 100 100"><path d="M50 1.5l5 6h-10z" fill="#ff7a2e"/>' +
+      '<g class="rose">' + ticks +
+      '<path d="M50 30L57 50H43z" fill="#ef4444"/><path d="M50 70L57 50H43z" fill="#e8eaee"/>' +
+      '<circle cx="50" cy="50" r="3.5" fill="#16181c" stroke="#fff" stroke-width="1.4"/>' +
+      '<g font-family="system-ui,sans-serif" font-weight="800" font-size="12" text-anchor="middle">' +
+      '<text x="50" y="27" fill="#ff6b6b">S</text><text x="76" y="54.5" fill="rgba(255,255,255,.7)" font-size="10">I</text>' +
+      '<text x="50" y="82" fill="rgba(255,255,255,.7)" font-size="10">J</text><text x="24" y="54.5" fill="rgba(255,255,255,.7)" font-size="10">Z</text></g></g></svg>';
+    el.appendChild(cmp);
+    var rose = cmp.querySelector('.rose');
+    cmp.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    cmp.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (S.compass == null) return;
+      animateTo({ yaw: -S.compass, pitch: 0 }, 700); emit('compass', {});
+    });
+
+    function emit(name, data) { (S.listeners[name] || []).forEach(function (fn) { fn(data); }); }
+    function updateR() { S.R = mul(mul(rotY(S.pan), rotX(S.tilt)), rotZ(S.roll)); }
+
+    // kamera
+    function cam() {
+      var f = dirOf(S.yaw, S.pitch), r = [Math.cos(S.yaw * D2R), 0, Math.sin(S.yaw * D2R)], u = cross(r, f);
+      var t = Math.tan(S.fov * D2R / 2), tx, ty;
+      if (S.W >= S.H) { ty = t; tx = t * S.W / S.H; } else { tx = t; ty = t * S.H / S.W; }
+      return { f: f, r: r, u: u, tx: tx, ty: ty };
+    }
+    function toCam(w, C) { return [dot(w, C.r), dot(w, C.u), dot(w, C.f)]; }
+    function proj(c, C) { return [(c[0] / (c[2] * C.tx) + 1) / 2 * S.W, (1 - c[1] / (c[2] * C.ty)) / 2 * S.H]; }
+
+    function resize() {
+      var r = el.getBoundingClientRect();
+      S.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      S.W = Math.max(1, r.width); S.H = Math.max(1, r.height);
+      canvas.width = Math.round(S.W * S.dpr); canvas.height = Math.round(S.H * S.dpr);
+      svg.setAttribute('viewBox', '0 0 ' + S.W + ' ' + S.H);
+      request();
+    }
+
+    function request() { if (!S.raf) S.raf = requestAnimationFrame(render); }
+    function render() {
+      S.raf = 0;
+      var C = cam();
+      if (gl && S.tex) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        // puna rezolucija samo kad zum traži više detalja nego što ima obična slika
+        var pxDeg = Math.min(S.W, S.H) * S.dpr / S.fov, baseW = Math.max(S.texW, Math.min(maxTex, 8192));
+        var need = S.full && S.texW && pxDeg > baseW / 360 * 1.08;
+        if (need && !S.fullState) loadFull();
+        gl.uniform1f(loc.uTiled, need && S.fullState === 'ready' ? 1 : 0);
+        gl.uniform3fv(loc.uF, C.f); gl.uniform3fv(loc.uR, C.r); gl.uniform3fv(loc.uU, C.u);
+        gl.uniform1f(loc.uTx, C.tx); gl.uniform1f(loc.uTy, C.ty);
+        gl.uniformMatrix3fv(loc.uRt, false, S.R);   // R (red po red) = Rᵀ za GLSL (kolona po kolona)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      drawOverlay(C);
+      if (S.compass != null) {
+        var hdg = ((S.yaw + S.compass) % 360 + 360) % 360;
+        rose.setAttribute('transform', 'rotate(' + (-hdg).toFixed(1) + ' 50 50)');
+        cmp.title = 'Gledaš: ' + Math.round(hdg) + '° (' + ['S', 'SI', 'I', 'JI', 'J', 'JZ', 'Z', 'SZ'][Math.round(hdg / 45) % 8] + ') — klikni da pogledaš ka sjeveru';
+      }
+    }
+
+    // ───────── projekcija poligona (sa sječenjem iza kamere) ─────────
+    var NEAR = 0.03;
+    function densify(points, closed, inWorld) {
+      var vs = points.map(function (p) { var d = dirOf(p[0], p[1]); return inWorld ? d : mv(S.R, d); });
+      var out = [], n = vs.length, m = closed ? n : n - 1;
+      for (var i = 0; i < m; i++) {
+        var a = vs[i], b = vs[(i + 1) % n];
+        var ang = Math.acos(clamp(dot(a, b), -1, 1)) * R2D, steps = Math.max(1, Math.min(48, Math.ceil(ang / 2)));
+        for (var k = 0; k < steps; k++) out.push(slerp(a, b, k / steps));
+      }
+      if (!closed && n) out.push(vs[n - 1]);
+      return out;
+    }
+    function clipClosed(cs) {        // Sutherland–Hodgman: zadrži z >= NEAR
+      var out = [];
+      for (var i = 0; i < cs.length; i++) {
+        var A = cs[i], B = cs[(i + 1) % cs.length], ina = A[2] >= NEAR, inb = B[2] >= NEAR;
+        if (ina) out.push(A);
+        if (ina !== inb) {
+          var t = (NEAR - A[2]) / (B[2] - A[2]);
+          out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, NEAR]);
+        }
+      }
+      return out;
+    }
+    function polyPath(points, closed, C, inWorld) {
+      var cs = densify(points, closed, inWorld).map(function (w) { return toCam(w, C); });
+      if (closed) {
+        cs = clipClosed(cs);
+        if (cs.length < 3) return '';
+        return 'M' + cs.map(function (c) { var p = proj(c, C); return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L') + 'Z';
+      }
+      var d = '', pen = false;
+      for (var i = 0; i < cs.length; i++) {
+        var c = cs[i];
+        if (c[2] >= NEAR) { var p = proj(c, C); d += (pen ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); pen = true; }
+        else pen = false;
+      }
+      return d;
+    }
+    function screenOf(lon, lat, C) {       // tačka na slici -> ekran (ili null ako je iza)
+      var c = toCam(mv(S.R, dirOf(lon, lat)), C || cam());
+      if (c[2] < 0.05) return null;
+      return proj(c, C || cam());
+    }
+    function labelAnchor(points) {
+      var s = [0, 0, 0], maxLat = -90;
+      points.forEach(function (p) { var d = dirOf(p[0], p[1]); s[0] += d[0]; s[1] += d[1]; s[2] += d[2]; if (p[1] > maxLat) maxLat = p[1]; });
+      var ll = lonLatOf(s);
+      return [ll[0], Math.min(89, maxLat + 1.5)];
+    }
+
+    // ───────── oznaka (ikona / strelica na podu) ─────────
+    function drawMarker(h, C) {
+      var e = h._ico, m, b, l;
+      if (!e) {
+        e = h._ico = document.createElement('div');
+        e.setAttribute('data-hs', h.id);
+        e.innerHTML = '<div class="ipv-ico-m"><i class="ipv-ico-sh"></i><div class="ipv-ico-b"></div></div><div class="ipv-ico-l"></div>';
+        e.firstChild.setAttribute('data-hs', h.id);
+        e.addEventListener('mouseenter', function () { emit('hover', { id: h.id, on: true }); }, true);
+        e.addEventListener('mouseleave', function () { emit('hover', { id: h.id, on: false }); }, true);
+        labels.appendChild(e);
+      }
+      m = e.firstChild; b = m.lastChild; l = e.lastChild;
+      var fk = h.kind === 'floor';
+      var mount = h.mount || (fk ? 'floor' : 'float'), style = fk ? 'bare' : (h.style || 'badge');
+      var icon = fk ? (SHAPES[h.icon] ? h.icon : 'arrow') : (h.icon || 'info'), anim = h.anim || 'none', scale = h.scale || 1, rot = h.rot || 0;
+      var key = (fk ? 'S' : 'I') + icon + '|' + h.color + '|' + style;
+      if (b._key !== key) {
+        b._key = key;
+        if (fk) { var sv = shapeSvg(icon, h.color); b.innerHTML = sv + '<i class="gh g1">' + sv + '</i><i class="gh g2">' + sv + '</i>'; }
+        else b.innerHTML = iconSvg(icon, h.color, style);
+        b.style.setProperty('--c', colorCss(h.color));
+      }
+      e.className = 'ipv-ico k-' + (fk ? 'floor' : 'icon') + ' i-' + icon + ' c-' + (COLORS[h.color] ? h.color : 'x') + ' s-' + style +
+        ' a-' + anim + ' m-' + mount + (mount !== 'float' ? ' mnt' : '') + (h.labelAlways ? ' lab' : '') +
+        (h.id === S.selected ? ' sel' : '') + (h.cls ? ' ' + h.cls : '');
+      m.style.opacity = h.opacity != null ? h.opacity : 1;
+      if (l.textContent !== (h.label || '')) l.textContent = h.label || '';
+      l.style.display = h.label ? '' : 'none';
+      var hide = function () { e.style.display = 'none'; };
+      var px0 = fk ? 46 : 40;
+      var q = h.points && h.points[0]; if (!q) return hide();
+      var w = mv(S.R, dirOf(q[0], q[1])), lab;
+      if (mount === 'float') {
+        var c0 = toCam(w, C); if (c0[2] < 0.05) return hide();
+        var sp = proj(c0, C), px = px0 * scale;
+        if (sp[0] < -120 || sp[0] > S.W + 120 || sp[1] < -120 || sp[1] > S.H + 120) return hide();
+        m.style.width = m.style.height = px + 'px';
+        m.style.setProperty('--bw', '2px'); m.style.setProperty('--ow', '3px');
+        m.style.transform = 'translate(' + (sp[0] - px / 2).toFixed(1) + 'px,' + (sp[1] - px / 2).toFixed(1) + 'px)';
+        if (b.firstChild) b.firstChild.style.transform = (!fk && rot) ? 'rotate(' + rot + 'deg)' : '';
+        b.style.rotate = (fk && rot) ? rot + 'deg' : '';
+        lab = [sp[0], sp[1] + px / 2 + 7];
+      } else {
+        var P, Rv, Uv, H;
+        if (mount === 'floor') {
+          if (w[1] > -0.06) return hide();                      // iznad horizonta nema poda
+          var t = -1 / w[1]; P = [w[0] * t, -1, w[2] * t];
+          var hl = Math.sqrt(P[0] * P[0] + P[2] * P[2]) || 1, fx = P[0] / hl, fz = P[2] / hl;
+          var ra = rot * D2R, ca = Math.cos(ra), sa = Math.sin(ra);
+          var Fx = fx * ca - fz * sa, Fz = fx * sa + fz * ca;
+          Uv = [Fx, 0, Fz]; Rv = [-Fz, 0, Fx];
+          H = (fk ? 0.3 : 0.17) * scale * Math.min(1.6, Math.max(0.7, hl / 2.2));
+        } else {                                                // na zidu
+          P = w;
+          var nl = Math.sqrt(w[0] * w[0] + w[2] * w[2]), n0 = nl > 1e-3 ? [-w[0] / nl, 0, -w[2] / nl] : [0, 0, 1];
+          var wa = (h.wall || 0) * D2R, cw = Math.cos(wa), sw = Math.sin(wa);
+          var n = [cw * n0[0] + sw * n0[2], 0, -sw * n0[0] + cw * n0[2]];
+          var R0 = [n[2], 0, -n[0]], U0 = [0, 1, 0], rr = rot * D2R, cr = Math.cos(rr), sr = Math.sin(rr);
+          Rv = [cr * R0[0] - sr * U0[0], cr * R0[1] - sr * U0[1], cr * R0[2] - sr * U0[2]];
+          Uv = [cr * U0[0] + sr * R0[0], cr * U0[1] + sr * R0[1], cr * U0[2] + sr * R0[2]];
+          H = (fk ? 0.04 : 0.033) * scale;
+        }
+        var corner = function (su, sv) {
+          return [P[0] + (su * Rv[0] + sv * Uv[0]) * H, P[1] + (su * Rv[1] + sv * Uv[1]) * H, P[2] + (su * Rv[2] + sv * Uv[2]) * H];
+        };
+        var cs = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)], scr = [], maxY = -1e9;
+        for (var i = 0; i < 4; i++) {
+          var cc = toCam(cs[i], C); if (cc[2] < 0.03) return hide();
+          var pp = proj(cc, C); scr.push(pp); if (pp[1] > maxY) maxY = pp[1];
+        }
+        var cP = toCam(P, C), spP = proj(cP, C);
+        if (spP[0] < -300 || spP[0] > S.W + 300 || spP[1] < -300 || spP[1] > S.H + 300) return hide();
+        var M = quadMatrix(100, scr); if (!M) return hide();
+        m.style.width = m.style.height = '100px';
+        m.style.setProperty('--bw', '5px'); m.style.setProperty('--ow', '6px');
+        m.style.transform = M;
+        if (b.firstChild) b.firstChild.style.transform = '';
+        b.style.rotate = '';
+        lab = [spP[0], maxY + 7];
+      }
+      e.style.display = '';
+      l.style.transform = 'translate(' + lab[0].toFixed(1) + 'px,' + lab[1].toFixed(1) + 'px) translate(-50%,0)';
+    }
+
+    function el2(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+    function drawOverlay(C) {
+      // mreža za nivelisanje (u prostoru, ne na slici)
+      gGrid.innerHTML = '';
+      if (S.grid) {
+        var hz = []; for (var x = -180; x <= 180; x += 3) hz.push([x, 0]);
+        var d0 = polyPath(hz, false, C, true); if (d0) gGrid.appendChild(el2('path', { d: d0, 'class': 'ipv-grid h' }));
+        for (var m = -165; m <= 180; m += 15) {
+          var mer = []; for (var y = -80; y <= 80; y += 4) mer.push([m, y]);
+          var dm = polyPath(mer, false, C, true); if (dm) gGrid.appendChild(el2('path', { d: dm, 'class': 'ipv-grid' }));
+        }
+        [-30, 30].forEach(function (lat) {
+          var par = []; for (var x2 = -180; x2 <= 180; x2 += 3) par.push([x2, lat]);
+          var dp = polyPath(par, false, C, true); if (dp) gGrid.appendChild(el2('path', { d: dp, 'class': 'ipv-grid' }));
+        });
+      }
+      // vrata
+      var seen = {};
+      S.hotspots.forEach(function (h) {
+        seen[h.id] = 1;
+        if (h.kind && h.kind !== 'door') { drawMarker(h, C); return; }
+        var d = h.points && h.points.length >= 3 ? polyPath(h.points, true, C) : '';
+        var p = h._path;
+        if (!p) {
+          p = h._path = el2('path', {});
+          p.setAttribute('data-hs', h.id);
+          p.addEventListener('mouseenter', function () { if (h._lab) h._lab.classList.add('hover'); emit('hover', { id: h.id, on: true }); });
+          p.addEventListener('mouseleave', function () { if (h._lab) h._lab.classList.remove('hover'); emit('hover', { id: h.id, on: false }); });
+          gHs.appendChild(p);
+        }
+        var styled = h.doorStyle;
+        p.setAttribute('class', 'hs' + (styled ? ' dsty a-' + (h.anim || 'none') : '') + (h.id === S.selected ? ' sel' : '') + (h.cls ? ' ' + h.cls : ''));
+        if (styled) {
+          var e0 = h.edge === 'always' ? 0.9 : 0, e1 = h.edge === 'none' ? 0 : 0.9;
+          p.style.setProperty('--hc', colorCss(h.color));
+          p.style.setProperty('--ho', h.opacity); p.style.setProperty('--hh', h.opacityH);
+          p.style.setProperty('--e0', e0); p.style.setProperty('--e1', e1);
+        }
+        p.setAttribute('d', d || 'M0,0');
+        p.style.display = d ? '' : 'none';
+        // natpis
+        var lab = h._lab;
+        if (h.label) {
+          if (!lab) {
+            lab = h._lab = document.createElement('div'); lab.className = 'ipv-lab';
+            lab.setAttribute('data-hs', h.id);
+            lab.addEventListener('mouseenter', function () { if (h._path) h._path.classList.add('hover'); });
+            lab.addEventListener('mouseleave', function () { if (h._path) h._path.classList.remove('hover'); });
+            labels.appendChild(lab);
+          }
+          if (lab.textContent !== h.label) lab.textContent = h.label;
+          lab.className = 'ipv-lab' + (h.id === S.selected ? ' sel' : '') + (lab.classList.contains('hover') ? ' hover' : '');
+          var a = labelAnchor(h.points), sp = d ? screenOf(a[0], a[1], C) : null;
+          if (sp && sp[0] > -200 && sp[0] < S.W + 200 && sp[1] > -100 && sp[1] < S.H + 200) {
+            lab.style.display = '';
+            lab.style.transform = 'translate(' + sp[0].toFixed(1) + 'px,' + (sp[1] - 6).toFixed(1) + 'px) translate(-50%,-100%)';
+          } else lab.style.display = 'none';
+        } else if (lab) { lab.remove(); h._lab = null; }
+      });
+      // uklonjena vrata
+      Array.prototype.slice.call(gHs.children).forEach(function (p) { if (!seen[p.getAttribute('data-hs')]) p.remove(); });
+      Array.prototype.slice.call(labels.children).forEach(function (l) { if (!seen[l.getAttribute('data-hs')]) l.remove(); });
+      S.hotspots.forEach(function (h) {
+        if ((!h.kind || h.kind === 'door') && h._ico) { h._ico.remove(); h._ico = null; }
+        if (h.kind && h.kind !== 'door') {
+          if (h._path) { h._path.remove(); h._path = null; }
+          if (h._lab) { h._lab.remove(); h._lab = null; }
+        }
+      });
+
+      // nacrt (crtanje novih vrata)
+      gDraft.innerHTML = '';
+      if (S.draft && S.draft.points.length) {
+        var pts = S.draft.points.slice();
+        if (S.draft.cursor) pts.push(S.draft.cursor);
+        var closed = pts.length >= 3;
+        var dd = polyPath(pts, closed, C);
+        if (dd) gDraft.appendChild(el2('path', { d: dd, 'class': 'ipv-draft' + (closed ? '' : ' open') }));
+        S.draft.points.forEach(function (q, i) {
+          var sp2 = screenOf(q[0], q[1], C);
+          if (sp2) gDraft.appendChild(el2('circle', { cx: sp2[0], cy: sp2[1], r: i === 0 ? 7 : 5, 'class': 'ipv-v' + (i === 0 ? ' first' : ''), 'data-draft': i }));
+        });
+      }
+      // ručice za pomjeranje tačaka izabranih vrata
+      gHandles.innerHTML = '';
+      if (S.handlesFor) {
+        var hh = null; S.hotspots.forEach(function (x) { if (x.id === S.handlesFor) hh = x; });
+        if (hh && (!hh.kind || hh.kind === 'door')) hh.points.forEach(function (q, i) {
+          var sp3 = screenOf(q[0], q[1], C);
+          if (sp3) gHandles.appendChild(el2('circle', { cx: sp3[0], cy: sp3[1], r: 6, 'class': 'ipv-v', 'data-v': i }));
+        });
+      }
+    }
+
+    // ───────── ekran -> slika ─────────
+    function screenToWorld(x, y) {
+      var C = cam(), sx = x / S.W * 2 - 1, sy = 1 - y / S.H * 2;
+      return norm([C.f[0] + sx * C.tx * C.r[0] + sy * C.ty * C.u[0],
+                   C.f[1] + sx * C.tx * C.r[1] + sy * C.ty * C.u[1],
+                   C.f[2] + sx * C.tx * C.r[2] + sy * C.ty * C.u[2]]);
+    }
+    function screenToPano(x, y) { return lonLatOf(mtv(S.R, screenToWorld(x, y))); }
+    function panoToWorld(lon, lat) { var ll = lonLatOf(mv(S.R, dirOf(lon, lat))); return { yaw: ll[0], pitch: ll[1] }; }
+    function local(e) { var r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+    // ───────── miš / prst ─────────
+    var ptrs = {}, drag = null, pinch = null, vel = { y: 0, p: 0, t: 0 }, inertiaRaf = 0;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.target.closest && (e.target.closest('.ipv-ui') || e.target.closest('button'))) return;
+      cancelAnimationFrame(inertiaRaf); stopAnim();
+      ptrs[e.pointerId] = local(e);
+      try { el.setPointerCapture(e.pointerId); } catch (x) { /* */ }
+      var ids = Object.keys(ptrs);
+      if (ids.length === 2) {
+        var a = ptrs[ids[0]], b = ptrs[ids[1]];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), fov: S.fov }; drag = null; return;
+      }
+      var t = e.target, vIdx = t.getAttribute && t.getAttribute('data-v');
+      var icoEl = t.closest && t.closest('.ipv-ico');
+      if (vIdx == null && icoEl && S.handlesFor && icoEl.getAttribute('data-hs') === S.handlesFor) vIdx = '0';
+      drag = {
+        x: ptrs[e.pointerId][0], y: ptrs[e.pointerId][1], yaw: S.yaw, pitch: S.pitch, moved: false, id: e.pointerId,
+        target: t, handle: vIdx != null ? parseInt(vIdx, 10) : null,
+        hs: t.getAttribute ? (t.getAttribute('data-hs') || null) : null, lx: 0, ly: 0, lt: performance.now()
+      };
+      drag.lx = drag.x; drag.ly = drag.y;
+    });
+    el.addEventListener('pointermove', function (e) {
+      var p = local(e);
+      if (S.draft && !drag) { S.draft.cursor = screenToPano(p[0], p[1]); request(); }
+      if (!(e.pointerId in ptrs)) return;
+      ptrs[e.pointerId] = p;
+      if (pinch) {
+        var ids = Object.keys(ptrs); if (ids.length < 2) return;
+        var a = ptrs[ids[0]], b = ptrs[ids[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        setView({ fov: pinch.fov * pinch.d / Math.max(10, d) }); return;
+      }
+      if (!drag || drag.id !== e.pointerId) return;
+      var dx = p[0] - drag.x, dy = p[1] - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      drag.moved = true;
+      if (drag.handle != null) {
+        var ll = screenToPano(p[0], p[1]);
+        emit('handle', { id: S.handlesFor, index: drag.handle, lon: ll[0], lat: ll[1], done: false });
+        return;
+      }
+      el.classList.add('drag');
+      var C = cam(), degX = 2 * Math.atan(C.tx) * R2D / S.W, degY = 2 * Math.atan(C.ty) * R2D / S.H;
+      setView({ yaw: drag.yaw - dx * degX, pitch: drag.pitch + dy * degY });
+      var now = performance.now(), dt = Math.max(1, now - drag.lt);
+      vel = { y: -(p[0] - drag.lx) * degX / dt, p: (p[1] - drag.ly) * degY / dt, t: now };
+      drag.lx = p[0]; drag.ly = p[1]; drag.lt = now;
+    });
+    function endPtr(e) {
+      if (!(e.pointerId in ptrs)) return;
+      var p = ptrs[e.pointerId];
+      delete ptrs[e.pointerId];
+      if (pinch) { if (Object.keys(ptrs).length < 2) pinch = null; drag = null; return; }
+      if (!drag || drag.id !== e.pointerId) return;
+      var d = drag; drag = null; el.classList.remove('drag');
+      if (d.handle != null) {
+        if (d.moved) { var ll = screenToPano(p[0], p[1]); emit('handle', { id: S.handlesFor, index: d.handle, lon: ll[0], lat: ll[1], done: true }); }
+        return;
+      }
+      if (d.moved) {                       // inercija
+        if (performance.now() - vel.t < 60 && opts.inertia !== false) {
+          var vy = vel.y, vp = vel.p, last = performance.now();
+          var step = function () {
+            var now = performance.now(), dt = now - last; last = now;
+            vy *= Math.pow(0.9, dt / 16); vp *= Math.pow(0.9, dt / 16);
+            if (Math.abs(vy) + Math.abs(vp) < 0.002) return;
+            setView({ yaw: S.yaw + vy * dt, pitch: S.pitch + vp * dt });
+            inertiaRaf = requestAnimationFrame(step);
+          };
+          inertiaRaf = requestAnimationFrame(step);
+        }
+        return;
+      }
+      // klik bez pomjeranja
+      var ll2 = screenToPano(p[0], p[1]);
+      var hsId = d.hs || (d.target && d.target.closest && d.target.closest('[data-hs]') && d.target.closest('[data-hs]').getAttribute('data-hs'));
+      if (d.target && d.target.getAttribute && d.target.getAttribute('data-draft') === '0') { emit('draftclose', {}); return; }
+      emit('click', { lon: ll2[0], lat: ll2[1], x: p[0], y: p[1], hotspot: hsId || null });
+    }
+    el.addEventListener('pointerup', endPtr);
+    el.addEventListener('pointercancel', function (e) { delete ptrs[e.pointerId]; drag = null; pinch = null; el.classList.remove('drag'); });
+    el.addEventListener('pointerleave', function () { if (S.draft && S.draft.cursor) { S.draft.cursor = null; request(); } });
+    el.addEventListener('dblclick', function (e) { var p = local(e); emit('dblclick', { x: p[0], y: p[1] }); });
+    el.addEventListener('wheel', function (e) {
+      e.preventDefault(); stopAnim();
+      setView({ fov: S.fov * Math.pow(1.0015, e.deltaY) });
+    }, { passive: false });
+
+    // ───────── pogled ─────────
+    function setView(v) {
+      if (v.yaw != null) S.yaw = wrapLon(v.yaw);
+      if (v.pitch != null) S.pitch = clamp(v.pitch, -89, 89);
+      if (v.fov != null) S.fov = clamp(v.fov, FOV_MIN, FOV_MAX);
+      request(); emit('view', getView());
+    }
+    function getView() { return { yaw: S.yaw, pitch: S.pitch, fov: S.fov }; }
+    function stopAnim() { if (S.anim) { cancelAnimationFrame(S.anim.raf); var r = S.anim.resolve; S.anim = null; r(); } }
+    function animateTo(v, ms, easeFn) {
+      stopAnim();
+      var ez = easeFn || ease;
+      return new Promise(function (resolve) {
+        var y0 = S.yaw, p0 = S.pitch, f0 = S.fov;
+        var dy = wrapLon((v.yaw != null ? v.yaw : y0) - y0), p1 = v.pitch != null ? v.pitch : p0, f1 = v.fov != null ? v.fov : f0;
+        var t0 = performance.now(); ms = ms || 500;
+        S.anim = { resolve: resolve, raf: 0 };
+        var step = function (now) {
+          if (!S.anim) return;
+          var k = ez(Math.min(1, (now - t0) / ms));
+          setView({ yaw: y0 + dy * k, pitch: p0 + (p1 - p0) * k, fov: f0 + (f1 - f0) * k });
+          if (k < 1) S.anim.raf = requestAnimationFrame(step); else { S.anim = null; resolve(); }
+        };
+        S.anim.raf = requestAnimationFrame(step);
+      });
+    }
+    function setCorrection(c) {
+      if (c.tilt != null) S.tilt = +c.tilt || 0;
+      if (c.roll != null) S.roll = +c.roll || 0;
+      if (c.pan != null) S.pan = +c.pan || 0;
+      updateR(); request();
+    }
+
+    // ───────── učitavanje slike ─────────
+    function loadImage(url) {
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { reject(new Error('Slika se ne može učitati: ' + url)); };
+        img.src = url;
+      });
+    }
+    function texFrom(src, wrapS) {
+      var t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    }
+    function dropFull() {
+      S.fullSeq++;
+      if (S.fullTex && gl) S.fullTex.forEach(function (t) { gl.deleteTexture(t); });
+      S.fullTex = null; S.fullState = ''; hd.classList.remove('on');
+      if (gl) gl.uniform1f(loc.uTiled, 0);
+    }
+    // pločice pune rezolucije — učitaju se tek kad se zumira (štedi internet i memoriju)
+    function loadFull() {
+      var F = S.full, n = F.cols * F.rows;
+      if (!gl || n > 8 || maxUnits < n + 1 || F.tw + 2 * F.pad > maxTex || F.th + 2 * F.pad > maxTex) { S.fullState = 'off'; return; }
+      S.fullState = 'loading'; var seq = ++S.fullSeq;
+      var t0 = setTimeout(function () { if (seq === S.fullSeq && S.fullState === 'loading') hd.classList.add('on'); }, 400);
+      Promise.all(F.urls.map(loadImage)).then(function (imgs) {
+        if (seq !== S.fullSeq) return;
+        S.fullTex = imgs.map(function (im, i) { gl.activeTexture(gl.TEXTURE1 + i); return texFrom(im, gl.CLAMP_TO_EDGE); });
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform2f(loc.uGrid, F.cols, F.rows);
+        gl.uniform2f(loc.uTileS, 1 / F.cols, 1 / F.rows);
+        gl.uniform2f(loc.uPadS, F.pad / (F.tw + 2 * F.pad), F.pad / (F.th + 2 * F.pad));
+        S.fullState = 'ready'; clearTimeout(t0); hd.classList.remove('on');
+        emit('load', { quality: 'full' }); request();
+      }).catch(function () { if (seq === S.fullSeq) { S.fullState = 'off'; clearTimeout(t0); hd.classList.remove('on'); } });
+    }
+    function upload(img) {
+      if (!gl) return;
+      var src = img;
+      if (img.width > maxTex) {                         // slabiji uređaj: smanji na ono što GPU podržava
+        var c = document.createElement('canvas'); c.width = maxTex; c.height = maxTex / 2;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); src = c;
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      var t = texFrom(src, isGL2 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      if (S.tex) gl.deleteTexture(S.tex);
+      S.tex = t; S.texW = src.width; S.loaded = true;
+      request();
+    }
+    /* load({low, high}, {view, correction})  — prvo brza (low) slika, pa oštra (high) u pozadini */
+    function load(urls, o) {
+      o = o || {};
+      var seq = ++S.loadSeq;
+      if (typeof urls === 'string') urls = { low: urls };
+      dropFull(); S.full = null;
+      loader.classList.toggle('on', !S.loaded);
+      var t0 = setTimeout(function () { if (seq === S.loadSeq) loader.classList.add('on'); }, 250);
+      return loadImage(urls.low).then(function (img) {
+        if (seq !== S.loadSeq) return;
+        clearTimeout(t0); loader.classList.remove('on');
+        if (o.correction) setCorrection(o.correction);
+        if (o.view) setView(o.view);
+        upload(img);
+        emit('load', { quality: 'low' });
+        if (urls.full && urls.full.urls && urls.full.urls.length) S.full = urls.full;
+        if (urls.high && urls.high !== urls.low) {
+          loadImage(urls.high).then(function (big) {
+            if (seq === S.loadSeq) { upload(big); emit('load', { quality: 'high' }); }
+          }).catch(function () { /* ostaje brza verzija */ });
+        }
+      }).catch(function (err) {
+        clearTimeout(t0); loader.classList.remove('on');
+        emit('error', err);
+        throw err;
+      });
+    }
+    /* ───────── PRELAZI između panorama ─────────
+       walk  = hod naprijed (zum ka vratima → nova soba se „otvori“)    fly   = uletanje (stara slika poleti ka kameri)
+       fade  = pretapanje                                                 black = kroz crno (klasično zatamnjenje)
+       blur  = zamućenje                                                  slide = klizanje u stranu (prema smjeru vrata)
+       none  = odmah, bez efekta */
+    var EFFECTS = ['walk', 'fly', 'fade', 'black', 'blur', 'slide', 'none'];
+    var blk = document.createElement('div'); blk.className = 'ipv-black'; el.appendChild(blk);
+    var easeOut = function (t) { return 1 - Math.pow(1 - t, 3); };
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    function transition(fn, o) {
+      o = o || {};
+      var eff = EFFECTS.indexOf(o.effect) >= 0 ? o.effect : 'walk', dir = o.dir || 1;
+      if (eff === 'none' || !S.loaded) return Promise.resolve(fn());
+      var ctx = snap.getContext('2d');
+      snap.width = canvas.width; snap.height = canvas.height;
+      try { ctx.drawImage(canvas, 0, 0); } catch (x) { /* */ }
+      snap.style.transition = 'none'; snap.style.transform = ''; snap.style.filter = ''; snap.style.opacity = '1';
+      var pre = Promise.resolve();
+      if (eff === 'black') {
+        blk.style.transition = 'opacity .3s ease'; blk.style.opacity = '1';
+        pre = wait(320);
+      }
+      return pre.then(fn).then(function () {
+        var v = getView();
+        // pokret nove sobe
+        if (eff === 'walk') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.7) }); animateTo({ fov: v.fov }, 800, easeOut); }
+        else if (eff === 'fly') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.55) }); animateTo({ fov: v.fov }, 700, easeOut); }
+        else if (eff === 'blur') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.9) }); animateTo({ fov: v.fov }, 800, easeOut); }
+        else if (eff === 'slide') { setView({ yaw: v.yaw + 22 * dir }); animateTo({ yaw: v.yaw }, 700, easeOut); }
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          var st = snap.style;
+          if (eff === 'walk') { st.transition = 'opacity .6s ease, transform .6s ease'; st.transform = 'scale(1.18)'; st.opacity = '0'; }
+          else if (eff === 'fly') { st.transition = 'opacity .55s ease, transform .6s cubic-bezier(.4,0,.2,1), filter .6s ease'; st.transform = 'scale(2.2)'; st.filter = 'blur(6px)'; st.opacity = '0'; }
+          else if (eff === 'fade') { st.transition = 'opacity .8s ease'; st.opacity = '0'; }
+          else if (eff === 'blur') { st.transition = 'opacity .85s ease, filter .85s ease'; st.filter = 'blur(22px)'; st.opacity = '0'; }
+          else if (eff === 'slide') { st.transition = 'opacity .65s ease, transform .65s cubic-bezier(.4,0,.2,1)'; st.transform = 'translateX(' + (-dir * 55) + '%)'; st.opacity = '0'; }
+          else if (eff === 'black') { st.transition = 'none'; st.opacity = '0'; blk.style.transition = 'opacity .5s ease'; blk.style.opacity = '0'; }
+        }); });
+      }, function (err) { snap.style.opacity = '0'; blk.style.opacity = '0'; throw err; });
+    }
+    /* Prolazak kroz vrata/oznaku: okreni se ka tački (lon, lat na slici), pa prelaz u novu sobu (fn) */
+    function travel(pt, effect, fn) {
+      var eff = EFFECTS.indexOf(effect) >= 0 ? effect : 'walk';
+      var w = panoToWorld(pt.lon, pt.lat), v = getView();
+      var dyaw = wrapLon(w.yaw - v.yaw), dir = dyaw >= 0 ? 1 : -1;
+      var pitch = Math.max(-20, Math.min(20, w.pitch)) * 0.6, pre;
+      if (eff === 'none') pre = Promise.resolve();
+      else if (eff === 'walk') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(32, v.fov * 0.6) }, 560);
+      else if (eff === 'fly') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(40, v.fov * 0.85) }, 380);
+      else if (eff === 'slide') pre = Promise.resolve();
+      else pre = animateTo({ yaw: w.yaw, pitch: pitch }, 380);
+      return pre.then(function () { return transition(fn, { effect: eff, dir: dir }); });
+    }
+
+    // posmatraj veličinu
+    var ro = window.ResizeObserver ? new ResizeObserver(resize) : null;
+    if (ro) ro.observe(el); else window.addEventListener('resize', resize);
+    resize();
+
+    return {
+      el: el,
+      load: load, transition: transition, travel: travel,
+      setView: setView, getView: getView, animateTo: animateTo, stopAnimation: stopAnim,
+      setCorrection: setCorrection, getCorrection: function () { return { tilt: S.tilt, roll: S.roll, pan: S.pan }; },
+      setHotspots: function (list) {
+        var old = {}; S.hotspots.forEach(function (h) { old[h.id] = h; });
+        S.hotspots = (list || []).map(function (h) {
+          var o = old[h.id] || {};
+          return { id: String(h.id), kind: h.kind || 'door', points: h.points || [], label: h.label || '', cls: h.cls || '',
+                   icon: h.icon || 'info', color: h.color || 'orange', labelAlways: !!h.labelAlways, rot: h.rot || 0,
+                   mount: h.mount || 'float', scale: h.scale || ({ s: 0.75, m: 1, l: 1.3 }[h.size] || 1), wall: h.wall || 0,
+                   anim: h.anim || 'none', style: h.style || 'badge', opacity: h.opacity != null ? h.opacity : 1,
+                   doorStyle: (h.kind || 'door') === 'door' && h.opacityH != null, opacityH: h.opacityH, edge: h.edge || 'hover',
+                   _path: o._path, _lab: o._lab, _ico: o._ico };
+        });
+        request();
+      },
+      select: function (id) { S.selected = id == null ? null : String(id); request(); },
+      setHandles: function (id) { S.handlesFor = id == null ? null : String(id); request(); },
+      setDraft: function (d) { S.draft = d ? { points: d.points || [], cursor: null } : null; el.classList.toggle('draw', !!d); request(); },
+      getDraft: function () { return S.draft ? S.draft.points.slice() : null; },
+      setGrid: function (on) { S.grid = !!on; request(); },
+      setEditMode: function (on) { el.classList.toggle('edit', !!on); },
+      /* kompas: offset = smjer (stepeni od sjevera) kad je yaw 0; null = sakrij */
+      setCompass: function (off) {
+        S.compass = off == null || isNaN(off) ? null : +off;
+        cmp.hidden = S.compass == null; request();
+      },
+      showInfo: function (o) {
+        var old = el.querySelector('.ipv-card'); if (old) old.remove();
+        if (!o) return;
+        var c = document.createElement('div'); c.className = 'ipv-card';
+        var escH = function (x) { return String(x || '').replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); };
+        c.innerHTML = '<button aria-label="Zatvori">×</button>' + (o.title ? '<h4>' + escH(o.title) + '</h4>' : '') +
+          (o.text ? '<p>' + escH(o.text) + '</p>' : '') +
+          (o.url ? '<a href="' + escH(o.url) + '" target="_blank" rel="noopener">' + escH(o.linkText || 'Otvori link') + ' ↗</a>' : '');
+        c.querySelector('button').onclick = function () { c.remove(); };
+        c.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+        el.appendChild(c);
+      },
+      hideInfo: function () { var old = el.querySelector('.ipv-card'); if (old) old.remove(); },
+      screenToPano: screenToPano, panoToWorld: panoToWorld,
+      worldToPano: function (yaw, pitch) { var ll = lonLatOf(mtv(S.R, dirOf(yaw, pitch))); return { lon: ll[0], lat: ll[1] }; },
+      on: function (name, fn) { (S.listeners[name] = S.listeners[name] || []).push(fn); },
+      refresh: request, resize: resize,
+      destroy: function () { if (ro) ro.disconnect(); cancelAnimationFrame(S.raf); el.innerHTML = ''; }
+    };
+  }
+
+  /* Centar vrata (prosjek tačaka) — za zum prema vratima pri prelazu */
+  function polygonCenter(points) {
+    var s = [0, 0, 0];
+    points.forEach(function (p) { var d = dirOf(p[0], p[1]); s[0] += d[0]; s[1] += d[1]; s[2] += d[2]; });
+    var ll = lonLatOf(s); return { lon: ll[0], lat: ll[1] };
+  }
+
+  global.IgniPano = { create: create, polygonCenter: polygonCenter, wrap: wrapLon, FOV_DEF: FOV_DEF,
+                      ICONS: ICONS, ANIM_ICONS: ANIM_ICONS, COLORS: COLORS, iconSvg: iconSvg, colorCss: colorCss, SHAPES: SHAPES, shapeSvg: shapeSvg };
+})(window);

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panorama · {{ app_name }} {{ brand }}</title>
+<link rel="stylesheet" href="{{ prefix }}/static/tura.css?v={{ ver }}">
+</head>
+<body class="editor scene-ed" data-prefix="{{ prefix }}" data-tour-id="{{ tour_id }}" data-scene-id="{{ scene_id }}">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 12h14"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17M3 21h18M15 12h.01"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-go" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-rotl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M4.6 9A8 8 0 1 1 6 17.3"/></symbol>
+    <symbol id="i-rotr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 4v5h-5M19.4 9A8 8 0 1 0 18 17.3"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  </defs>
+</svg>
+
+<header class="ed-top">
+  <a class="btn ghost sm" id="backLink" href="{{ prefix }}/panel/tura/{{ tour_id }}">← Raspored</a>
+  <div class="ed-title">
+    <b id="sName" title="Klikni za preimenovanje">…</b>
+    <button class="icon-btn sm ren-btn" id="sRename" title="Preimenuj panoramu"><svg><use href="#i-edit"/></svg></button>
+    <input class="input sc-rename" id="sNameIn" maxlength="80" hidden>
+    <span id="sTour"></span>
+  </div>
+  <div class="sc-switch">
+    <button class="icon-btn" id="prevSc" title="Prethodna panorama"><svg><use href="#i-left"/></svg></button>
+    <select class="input sm-sel" id="sceneSel" title="Izaberi panoramu"></select>
+    <button class="icon-btn" id="nextSc" title="Sljedeća panorama"><svg><use href="#i-right"/></svg></button>
+  </div>
+  <label class="tr-sel" title="Efekat prelaza između panorama — važi za cijelu turu (i za klijenta)">
+    <span>Prelaz</span>
+    <select class="input sm-sel" id="trSel">
+      <option value="walk">Hod naprijed</option>
+      <option value="fly">Uletanje</option>
+      <option value="fade">Pretapanje</option>
+      <option value="black">Kroz crno</option>
+      <option value="blur">Zamućenje</option>
+      <option value="slide">Klizanje</option>
+      <option value="none">Bez efekta</option>
+    </select>
+  </label>
+  <div class="mode-sw" id="modeSw">
+    <button data-mode="edit" class="on"><svg class="ic"><use href="#i-edit"/></svg>Uređivanje</button>
+    <button data-mode="preview"><svg class="ic"><use href="#i-eye"/></svg>Pregled</button>
+  </div>
+</header>
+
+<div class="ed-main">
+  <section class="ed-left pv-wrap">
+    <div class="pv" id="pv"></div>
+    <div class="pv-hint ipv-ui" id="pvHint" hidden></div>
+    <div class="ed-mm" id="edMm" hidden>
+      <div class="ed-mm-h"><span id="edMmT">Mapa</span><button class="icon-btn sm" id="edMmX" title="Sakrij mapu">×</button></div>
+      <canvas id="edMmC"></canvas>
+    </div>
+    <button class="icon-btn ed-mm-open" id="edMmOpen" title="Prikaži mapu" hidden><svg><use href="#i-map"/></svg></button>
+    <div class="zoom-ctl ipv-ui">
+      <button class="icon-btn" id="zIn" title="Približi"><svg><use href="#i-plus"/></svg></button>
+      <button class="icon-btn" id="zOut" title="Udalji"><svg><use href="#i-minus"/></svg></button>
+    </div>
+  </section>
+
+  <aside class="ed-side" id="side">
+
+    <!-- VRATA -->
+    <div class="ed-block">
+      <div class="ed-block-head">
+        <h3>Vrata i oznake <span class="count" id="doorCount"></span></h3>
+        <div class="row-btns tight">
+          <button class="btn primary sm" id="newDoor" title="Nacrtaj vrata (prolaz u drugu sobu)"><svg class="ic"><use href="#i-plus"/></svg>Vrata</button>
+          <button class="btn sm" id="newMk" title="Ubaci strelicu, tačku, info ikonu…"><svg class="ic"><use href="#i-plus"/></svg>Oznaka</button>
+        </div>
+      </div>
+
+      <div class="mk-pick" id="mkPick" hidden>
+        <div class="mk-pick-h"><b>Izaberi oznaku</b><button class="icon-btn sm" id="mkPickX" title="Zatvori">×</button></div>
+        <p class="hint-sm mk-pick-p">Šta radi na klik (vodi u sobu, info, link) i izgled biraš poslije postavljanja.</p>
+        <div class="mk-sec">Animirane ikone <span>— hotel, stan: skakuću, a svaka ima i svoj pokret</span></div>
+        <div class="mk-grid" id="mkGridAnim"></div>
+        <div class="mk-sec">Puni znakovi <span>— kao Street View, najljepše na podu i zidu</span></div>
+        <div class="mk-grp">Strelice</div>
+        <div class="mk-grid shapes" id="mkGridSArrows"></div>
+        <div class="mk-grp">Oblici</div>
+        <div class="mk-grid shapes" id="mkGridSShapes"></div>
+        <div class="mk-sec">Ikone u krugu <span>— znak na podlozi</span></div>
+        <div class="mk-grp">Strelice</div>
+        <div class="mk-grid" id="mkGridArrows"></div>
+        <div class="mk-grp">Tačke i oznake</div>
+        <div class="mk-grid" id="mkGridDots"></div>
+        <div class="mk-grp">Prostorije</div>
+        <div class="mk-grid" id="mkGridRooms"></div>
+        <div class="mk-grp">Mediji</div>
+        <div class="mk-grid" id="mkGridMedia"></div>
+      </div>
+
+      <div class="draw-box" id="placeBox" hidden>
+        <b id="placeT">Postavljanje oznake</b>
+        <p id="placeP">Klikni u panorami gdje da stoji oznaka.</p>
+        <div class="draw-acts"><button class="btn ghost sm" id="placeCancel">Otkaži</button></div>
+      </div>
+
+      <div class="draw-box" id="drawBox" hidden>
+        <b>Crtanje vrata</b>
+        <p>Klikći <b>uglove vrata</b> u panorami (4 tačke za obična vrata, više za lučni prolaz). Završi klikom na <b>prvu tačku</b>, dugmetom ili tipkom <b>Enter</b>.</p>
+        <div class="draw-acts">
+          <button class="btn primary sm" id="drawDone" disabled>Završi</button>
+          <button class="btn sm" id="drawUndo" disabled>Poništi tačku</button>
+          <button class="btn ghost sm" id="drawCancel">Otkaži</button>
+        </div>
+        <div class="draw-n" id="drawN">0 tačaka</div>
+      </div>
+
+      <div class="door-list" id="doorList"></div>
+
+      <div class="door-form" id="doorForm" hidden>
+        <label class="field"><span>Vodi u</span><select class="input" id="dTarget"></select></label>
+        <label class="field"><span>Natpis na vratima</span><input class="input" id="dLabel" maxlength="60" placeholder="npr. Dnevna soba"></label>
+        <label class="field"><span>Pogled po ulasku</span>
+          <select class="input" id="dArrive">
+            <option value="auto">Nastavi u smjeru kretanja</option>
+            <option value="start">Početni pogled te panorame</option>
+          </select>
+        </label>
+        <div class="arrive-note" id="arriveNote"></div>
+        <label class="check small" title="Kad je štiklirano, i na Google Street View-u iz ove panorame vodi strelica u izabranu panoramu."><input type="checkbox" id="dGsv"> Strelica na Google mapi</label>
+        <div class="door-acts">
+          <button class="btn sm" id="dGo"><svg class="ic"><use href="#i-go"/></svg>Prođi kroz vrata</button>
+          <button class="btn sm" id="dRedraw"><svg class="ic"><use href="#i-edit"/></svg>Precrtaj</button>
+          <button class="btn sm danger" id="dDel"><svg class="ic"><use href="#i-trash"/></svg>Obriši</button>
+        </div>
+        <button class="btn sm block-sm" id="dBack" hidden><svg class="ic"><use href="#i-back"/></svg><span id="dBackTxt">Napravi povratna vrata</span></button>
+        <p class="hint-sm">Tačke vrata možeš pomjerati prevlačenjem bijelih kružića u panorami.</p>
+
+        <div class="mk-sep">Izgled vrata</div>
+        <div class="field"><span>Boja</span><div class="mk-sw" id="dColors"></div></div>
+        <div class="mk-sl"><span>Prije hovera</span><input type="range" id="dOp" min="0" max="100" step="1"><input class="input num" type="number" id="dOpN" min="0" max="100" step="5"><i>%</i></div>
+        <div class="mk-sl"><span>Na hover</span><input type="range" id="dOpH" min="0" max="100" step="1"><input class="input num" type="number" id="dOpHN" min="0" max="100" step="5"><i>%</i></div>
+        <div class="field"><span>Ivica</span>
+          <div class="seg full" id="dEdge"><button data-v="none">Bez</button><button data-v="hover">Samo na hover</button><button data-v="always">Uvijek</button></div>
+        </div>
+        <label class="field"><span>Animacija</span>
+          <select class="input" id="dAnim">
+            <option value="none">Bez animacije</option>
+            <option value="pulse">Pulsiranje (popuna lagano diše)</option>
+            <option value="glow">Sijanje oko vrata</option>
+            <option value="blink">Treptanje</option>
+            <option value="dash">Pokretna ivica (isprekidana linija teče)</option>
+          </select>
+        </label>
+        <div class="door-acts">
+          <button class="btn sm" id="dHoverPrev" title="Pokaži kako vrata izgledaju kad se pređe mišem">Pokaži hover</button>
+          <button class="btn sm" id="dApplyAll" title="Isti izgled na sva vrata u ovoj turi">Primijeni na sva vrata</button>
+        </div>
+        <p class="hint-sm">0% = nevidljivo dok se ne pređe mišem. Na telefonu (nema hovera) vrata su uvijek blago vidljiva.</p>
+      </div>
+
+      <div class="door-form mk-form" id="mkForm" hidden>
+        <div class="field"><span>Na klik</span>
+          <div class="seg full" id="mkAct">
+            <button data-v="scene">Vodi u sobu</button><button data-v="info">Info</button><button data-v="url">Link</button><button data-v="none">Ništa</button>
+          </div>
+        </div>
+        <div id="mkScene">
+          <label class="field"><span>Vodi u</span><select class="input" id="mkTarget"></select></label>
+          <label class="field"><span>Pogled po ulasku</span>
+            <select class="input" id="mkArrive">
+              <option value="auto">Nastavi u smjeru kretanja</option>
+              <option value="start">Početni pogled te panorame</option>
+            </select>
+          </label>
+          <label class="check small" title="Kad je štiklirano, i na Google Street View-u iz ove panorame vodi strelica u izabranu panoramu."><input type="checkbox" id="mkGsv"> Strelica na Google mapi</label>
+        </div>
+        <label class="field"><span id="mkLabelT">Natpis</span><input class="input" id="mkLabel" maxlength="60" placeholder="npr. Kuhinja"></label>
+        <label class="check small"><input type="checkbox" id="mkAlways"> natpis uvijek vidljiv (inače kad se pređe mišem)</label>
+        <label class="field" id="mkInfoRow"><span>Tekst kartice</span><textarea class="input" id="mkInfo" rows="4" maxlength="2000" placeholder="npr. Kuhinja je opremljena aparatima marke…"></textarea></label>
+        <label class="field" id="mkUrlRow"><span>Link</span><input class="input" id="mkUrl" maxlength="500" placeholder="https://…"></label>
+
+        <div class="mk-sep">Izgled</div>
+        <div class="field" id="mkIconRow"><span>Znak</span><div class="mk-grid sm" id="mkIcons"></div></div>
+        <div class="field" id="mkStyleRow"><span>Oblik</span>
+          <div class="seg full" id="mkStyle"><button data-v="badge">Pun krug</button><button data-v="ring">Prsten</button><button data-v="bare">Samo znak</button></div>
+        </div>
+        <div class="field"><span>Boja</span>
+          <div class="mk-sw" id="mkColors"></div>
+        </div>
+        <div class="field" id="mkMountRow"><span>Položaj u prostoru</span>
+          <div class="seg full" id="mkMount"><button data-v="float">Uspravno</button><button data-v="floor">Na podu</button><button data-v="wall">Na zidu</button></div>
+        </div>
+        <div class="mk-sl"><span>Veličina</span><input type="range" id="mkScale" min="40" max="250" step="1"><input class="input num" type="number" id="mkScaleN" min="40" max="250" step="5"><i>%</i></div>
+        <div class="mk-sl"><span id="mkRotT">Rotacija</span>
+          <div class="mk-sl-in">
+            <button class="icon-btn sm" id="mkRotL" title="Okreni 15° lijevo"><svg><use href="#i-rotl"/></svg></button>
+            <input type="range" id="mkRot" min="-180" max="180" step="1">
+            <button class="icon-btn sm" id="mkRotR" title="Okreni 15° desno"><svg><use href="#i-rotr"/></svg></button>
+          </div>
+          <input class="input num" type="number" id="mkRotN" min="-180" max="180" step="1"><i>°</i></div>
+        <div class="mk-sl" id="mkWallRow"><span>Ugao zida</span><input type="range" id="mkWall" min="-85" max="85" step="1"><input class="input num" type="number" id="mkWallN" min="-85" max="85" step="1"><i>°</i></div>
+        <div class="mk-sl"><span>Providnost</span><input type="range" id="mkOp" min="30" max="100" step="1"><input class="input num" type="number" id="mkOpN" min="30" max="100" step="5"><i>%</i></div>
+        <label class="field"><span>Animacija</span>
+          <select class="input" id="mkAnim">
+            <option value="none">Bez animacije</option>
+            <option value="pulse">Pulsiranje (talas oko znaka)</option>
+            <option value="ripple">Talasi (dupli, kao kap na vodi)</option>
+            <option value="breathe">Disanje (lagano se uvećava)</option>
+            <option value="hop">Skakutanje sa sjenkom (lopta)</option>
+            <option value="bounce">Klizanje gore-dolje (na podu: naprijed)</option>
+            <option value="wobble">Ljuljanje (lijevo-desno)</option>
+            <option value="swing">Klatno (visi i njiše se)</option>
+            <option value="float">Lebdenje (polako gore-dolje)</option>
+            <option value="heartbeat">Otkucaj srca</option>
+            <option value="glow">Sijanje</option>
+            <option value="blink">Treptanje</option>
+          </select>
+        </label>
+        <div class="door-acts">
+          <button class="btn sm" id="mkTest"><svg class="ic"><use href="#i-go"/></svg>Isprobaj</button>
+          <button class="btn sm" id="mkDup" title="Napravi kopiju sa istim podešavanjima"><svg class="ic"><use href="#i-plus"/></svg>Kopiraj</button>
+          <button class="btn sm danger" id="mkDel"><svg class="ic"><use href="#i-trash"/></svg>Obriši</button>
+        </div>
+        <p class="hint-sm" id="mkHint">Oznaku pomjeraš tako što je uhvatiš mišem i prevučeš.</p>
+      </div>
+    </div>
+
+    <!-- POČETNI POGLED -->
+    <div class="ed-block">
+      <div class="ed-block-head"><h3>Početni pogled</h3></div>
+      <p class="hint-sm" id="viewInfo"></p>
+      <div class="row-btns">
+        <button class="btn sm primary" id="viewSet">Postavi trenutni pogled</button>
+        <button class="btn sm" id="viewGo">Idi na početni</button>
+      </div>
+    </div>
+
+    <!-- HORIZONT -->
+    <div class="ed-block">
+      <div class="ed-block-head"><h3>Ispravi horizont</h3>
+        <label class="check small mini"><input type="checkbox" id="gridOn"> mreža</label>
+      </div>
+      <p class="hint-sm">Ako je kamera bila nakrivljena. Uključi mrežu i podesi da se zidovi poklope sa uspravnim linijama.</p>
+      <div class="slider-row">
+        <span>Nagib</span>
+        <input type="range" id="tiltR" min="-90" max="90" step="0.1">
+        <input class="input num" type="number" id="tiltN" min="-180" max="180" step="0.1">
+      </div>
+      <div class="slider-row">
+        <span>Iskošenost</span>
+        <input type="range" id="rollR" min="-90" max="90" step="0.1">
+        <input class="input num" type="number" id="rollN" min="-180" max="180" step="0.1">
+      </div>
+      <div class="row-btns"><button class="btn sm ghost" id="horReset">Vrati na 0</button></div>
+    </div>
+
+    <!-- SMJER NA TLOCRTU -->
+    <div class="ed-block grow">
+      <div class="ed-block-head"><h3>Smjer na tlocrtu</h3><span class="tag" id="planStatus"></span></div>
+      <p class="hint-sm" id="planHelp">Smjer se računa sam iz strelica ka drugim panoramama na ovoj etaži.</p>
+      <div class="mini-plan" id="miniPlanWrap"><canvas id="miniPlan"></canvas></div>
+      <div class="row-btns"><button class="btn sm ghost" id="planClear" hidden>Vrati na automatski</button></div>
+    </div>
+  </aside>
+</div>
+
+<div class="modal-back" id="modalBack" hidden>
+  <form class="modal" id="modal" novalidate>
+    <h3 id="mTitle"></h3>
+    <p class="sub" id="mSub"></p>
+    <div id="mBody"></div>
+    <div class="msg err" id="mErr" hidden></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="mCancel">Otkaži</button>
+      <button type="submit" class="btn primary" id="mOk">Sačuvaj</button>
+    </div>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="{{ prefix }}/static/pano-viewer.js?v={{ ver }}"></script>
+<script src="{{ prefix }}/static/scena-edit.js?v={{ ver }}"></script>
+</body>
+</html>

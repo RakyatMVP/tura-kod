@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · {{ app_name }} {{ brand }}</title>
+<link rel="stylesheet" href="{{ prefix }}/static/tura.css?v={{ ver }}">
+</head>
+<body data-prefix="{{ prefix }}">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="igG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb36b"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 40 40">
+      <rect x=".5" y=".5" width="39" height="39" rx="11" fill="#1a1e25" stroke="#2b323c"/>
+      <path d="M7 25.5a13 4.6 0 0 1 26 0" fill="none" stroke="url(#igG)" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+      <path d="M20.3 7.5c3.6 3.9 5.3 7 5.3 9.8a5.6 5.6 0 0 1-11.2 0c0-2 1-3.8 2.5-5.2.2 1.7 1.1 2.8 2.3 3.2-.7-2.6-.4-5.1 1.1-7.8z" fill="url(#igG)"/>
+      <path d="M33 25.5a13 4.6 0 0 1-26 0" fill="none" stroke="url(#igG)" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="layout">
+
+  <!-- Gornja traka (samo telefon) -->
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark"><use href="#logo"/></svg>
+      <div><div class="brand-name">{{ app_name }}</div><div class="brand-sub">{{ brand }}</div></div>
+    </div>
+    <button class="icon-btn" id="menuBtn" aria-label="Meni">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+
+  <!-- Lijevi meni -->
+  <aside class="side" id="side">
+    <div class="brand">
+      <svg class="brand-mark"><use href="#logo"/></svg>
+      <div><div class="brand-name">{{ app_name }}</div><div class="brand-sub">{{ brand }}</div></div>
+    </div>
+
+    <nav class="nav">
+      <button data-sec="ture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><path d="M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9"/></svg>
+        Ture
+      </button>
+      <button data-sec="statistika">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        Statistika
+      </button>
+      <button data-sec="admini">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.4c1.7.9 2.8 2.9 3 5.6"/></svg>
+        Admini
+      </button>
+      <button data-sec="google">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>
+        Google
+      </button>
+      <button data-sec="sajt">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>
+        Sajt
+      </button>
+      <button data-sec="sifra">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>
+        Moja šifra
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="avatar" id="meAvatar"></div>
+      <div class="me"><b id="meName">{{ me_name }}</b><small id="meUser">{{ me_username }}</small></div>
+      <button class="icon-btn" id="logoutBtn" title="Odjava" aria-label="Odjava">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5M15 12H4"/></svg>
+      </button>
+    </div>
+  </aside>
+  <div class="side-scrim" id="scrim" hidden></div>
+
+  <div class="main-wrap">
+  <!-- Sadržaj -->
+  <main class="content">
+
+    <!-- TURE -->
+    <section data-page="ture" hidden>
+      <div class="page-head">
+        <div><h1>Ture</h1><p>Virtuelne 360° ture koje pravite za klijente.</p></div>
+        <button class="btn primary" id="newTourBtn">+ Nova tura</button>
+      </div>
+      <div class="own-list" id="tourGrid"></div>
+      <div class="card empty" id="tourEmpty" hidden>
+        <svg class="ring" viewBox="0 0 40 40"><use href="#logo"/></svg>
+        <h2>Još nema tura</h2>
+        <p>Napravite prvu turu, pa u nju ubacite 360° panorame i rasporedite ih po etažama.</p>
+        <button class="btn primary" id="newTourBtn2" style="margin-top:18px">+ Nova tura</button>
+      </div>
+    </section>
+
+    <!-- STATISTIKA -->
+    <section data-page="statistika" hidden>
+      <div class="page-head">
+        <div><h1>Statistika</h1><p>Posjete tura, prijave admina i sve promjene.</p></div>
+      </div>
+      <div class="tabs" id="statTabs">
+        <button data-tab="posjete" class="active">Posjete tura</button>
+        <button data-tab="prijave">Prijave admina</button>
+        <button data-tab="aktivnost">Aktivnost</button>
+      </div>
+      <div data-tabpage="prijave" hidden>
+        <div class="stat-tiles" id="statTiles"></div>
+        <label class="check small"><input type="checkbox" id="onlyFail"> Samo neuspješni pokušaji</label>
+        <div class="card">
+          <table class="table">
+            <thead><tr><th>Vrijeme</th><th>Ko</th><th>Rezultat</th><th>Uređaj</th><th>Odakle</th></tr></thead>
+            <tbody id="loginRows"><tr><td colspan="5" class="dim">Učitavam…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div data-tabpage="aktivnost" hidden>
+        <div class="card">
+          <table class="table">
+            <thead><tr><th>Vrijeme</th><th>Ko</th><th>Šta</th></tr></thead>
+            <tbody id="auditRows"><tr><td colspan="3" class="dim">Učitavam…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div data-tabpage="posjete">
+        <div class="vs-filters">
+          <select class="input vs-sel" id="vsTour"><option value="all">Sve ture</option></select>
+          <div class="seg" id="vsDays">
+            <button data-d="7">7 dana</button><button data-d="30" class="on">30 dana</button><button data-d="90">90 dana</button><button data-d="365">godina</button>
+          </div>
+        </div>
+        <div class="stat-tiles" id="vsTiles"></div>
+        <div class="card vs-card wide">
+          <div class="vs-h"><span>Pregledi po danu</span><span class="vs-legend"><i></i>pregledi <i class="u"></i>različiti posjetioci</span></div>
+          <div class="vs-chart" id="vsChart"></div>
+        </div>
+        <div class="vs-grid">
+          <div class="card vs-card"><div class="vs-h"><span>Najgledanije sobe</span></div><div id="vsScenes"></div></div>
+          <div class="card vs-card"><div class="vs-h"><span>Odakle dolaze</span></div><div id="vsRefs"></div></div>
+          <div class="card vs-card"><div class="vs-h"><span>Uređaji</span></div><div id="vsDev"></div></div>
+          <div class="card vs-card"><div class="vs-h"><span>Zemlje</span></div><div id="vsCountry"></div></div>
+          <div class="card vs-card"><div class="vs-h"><span>Gdje izlaze (zadnja soba)</span></div><div id="vsExits"></div></div>
+          <div class="card vs-card" id="vsToursCard"><div class="vs-h"><span>Po turi</span></div><div id="vsTours"></div></div>
+        </div>
+        <p class="hint-sm">Posjete se broje bez kolačića i bez čuvanja IP adresa. „Različiti posjetioci“ se računaju po danu. Admini i botovi se ne broje.</p>
+      </div>
+    </section>
+
+    <!-- ADMINI -->
+    <section data-page="admini" hidden>
+      <div class="page-head">
+        <div><h1>Admini</h1><p>Svi admini imaju ista prava.</p></div>
+        <button class="btn primary" id="addAdminBtn">+ Dodaj admina</button>
+      </div>
+      <div class="card">
+        <table class="table">
+          <thead><tr><th>Admin</th><th>Korisničko ime</th><th>Zadnja prijava</th><th>Dodao</th><th></th></tr></thead>
+          <tbody id="adminRows"><tr><td colspan="5" class="dim">Učitavam…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- GOOGLE -->
+    <section data-page="google" hidden>
+      <div class="page-head">
+        <div><h1>Google</h1><p>Ključevi za satelitsku mapu na Rasporedu i za objavu tura na Google mapi. Isti su za sve admine.</p></div>
+      </div>
+      <form class="card narrow g-form" id="gForm" novalidate>
+        <h3 class="g-h">Satelitska mapa</h3>
+        <label class="field"><span>API key (Maps JavaScript + Places)</span><input class="input mono" id="gKey" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+        <p class="hint-sm">Google Cloud → APIs &amp; Services → Credentials → API key. Ograniči ga na <b>Websites</b>: <code>https://3dtour.me/*</code> i <code>https://www.3dtour.me/*</code>.</p>
+        <h3 class="g-h">Objava na Google mapi (dugme „Poveži Google nalog“)</h3>
+        <label class="field"><span>Client ID</span><input class="input mono" id="gCid" autocomplete="off" spellcheck="false" placeholder="1234567890-….apps.googleusercontent.com"></label>
+        <label class="field"><span>Client secret</span><input class="input mono" id="gSec" type="password" autocomplete="new-password" spellcheck="false"></label>
+        <label class="field"><span>Authorized redirect URI — ovo upiši u Google Cloud (OAuth client)</span>
+          <div class="copy-row"><input class="input mono" id="gRedir" readonly><button type="button" class="btn sm" id="gRedirCopy">Kopiraj</button></div></label>
+        <div class="msg err" id="gErr" hidden></div>
+        <button class="btn primary" type="submit" id="gSave">Sačuvaj</button>
+        <p class="hint-sm" id="gState"></p>
+      </form>
+    </section>
+
+    <!-- SAJT 3dtour.me (vodi ga sajt-panel.js) -->
+    <section data-page="sajt" hidden>
+      <div class="page-head">
+        <div><h1>Sajt</h1><p>Prezentacijski sajt na 3dtour.me — uključivanje, logo, pozadina, ture u galeriji i klijenti.</p></div>
+      </div>
+      <div id="sjBody"><div class="dim">Učitavam…</div></div>
+    </section>
+
+    <!-- MOJA ŠIFRA -->
+    <section data-page="sifra" hidden>
+      <div class="page-head">
+        <div><h1>Moja šifra</h1><p>Posle promjene ostajete prijavljeni ovdje, a ostali uređaji se odjavljuju.</p></div>
+      </div>
+      <form class="card narrow" id="myPwForm" novalidate>
+        <label class="field"><span>Trenutna šifra</span><input class="input" type="password" id="pwCur" autocomplete="current-password"></label>
+        <label class="field"><span>Nova šifra (najmanje 8 znakova)</span><input class="input" type="password" id="pwNew" autocomplete="new-password"></label>
+        <label class="field"><span>Ponovi novu šifru</span><input class="input" type="password" id="pwNew2" autocomplete="new-password"></label>
+        <div class="msg err" id="myPwErr" hidden></div>
+        <button class="btn primary" type="submit" id="myPwBtn">Sačuvaj novu šifru</button>
+      </form>
+    </section>
+
+  </main>
+
+  <!-- Panel aktivnosti (desno, na svim stranicama panela) — kao u Krinikon adminu -->
+  <aside class="act-panel" id="actPanel">
+    <div class="act-head">
+      <div class="act-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+        Aktivnost
+      </div>
+      <div class="act-upd" id="actUpd"></div>
+      <button class="icon-btn act-refresh" id="actRefresh" title="Osvježi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </div>
+    <div id="actBody"><div class="act-empty">Učitavam…</div></div>
+  </aside>
+  </div>
+</div>
+
+<!-- Modal (jedan za sve) -->
+<div class="modal-back" id="modalBack" hidden>
+  <form class="modal" id="modal" novalidate>
+    <h3 id="mTitle"></h3>
+    <p class="sub" id="mSub"></p>
+    <div id="mBody"></div>
+    <div class="msg err" id="mErr" hidden></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="mCancel">Otkaži</button>
+      <button type="submit" class="btn primary" id="mOk">Sačuvaj</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>window.__panelHash = location.hash;</script>
+<script src="{{ prefix }}/static/panel.js?v={{ ver }}"></script>
+<script src="{{ prefix }}/sajt-assets/sajt-panel.js?v={{ ver }}"></script>
+</body>
+</html>

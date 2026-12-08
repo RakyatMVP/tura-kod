@@ -1801,9 +1801,11 @@
       return pre.then(fn).then(function () {
         var v = getView();
         // pokret nove sobe
-        if (eff === 'walk') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.7) }); animateTo({ fov: v.fov }, 800, easeOut); }
-        else if (eff === 'fly') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.55) }); animateTo({ fov: v.fov }, 700, easeOut); }
-        else if (eff === 'blur') { setView({ fov: Math.max(FOV_MIN, v.fov * 0.9) }); animateTo({ fov: v.fov }, 800, easeOut); }
+        // nova soba se pojavi malo ŠIRA pa se uvećava do normalne — pokret ide naprijed do kraja
+        // (08.12.2026: ranije se pojavljivala uvećana pa se smanjivala, što je izgledalo kao korak unazad)
+        if (eff === 'walk') { setView({ fov: Math.min(FOV_MAX, v.fov * 1.22) }); animateTo({ fov: v.fov }, 900, easeOut); }
+        else if (eff === 'fly') { setView({ fov: Math.min(FOV_MAX, v.fov * 1.35) }); animateTo({ fov: v.fov }, 800, easeOut); }
+        else if (eff === 'blur') { setView({ fov: Math.min(FOV_MAX, v.fov * 1.1) }); animateTo({ fov: v.fov }, 800, easeOut); }
         else if (eff === 'slide') { setView({ yaw: v.yaw + 22 * dir }); animateTo({ yaw: v.yaw }, 700, easeOut); }
         requestAnimationFrame(function () { requestAnimationFrame(function () {
           var st = snap.style;

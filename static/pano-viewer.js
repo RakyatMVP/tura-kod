@@ -525,7 +525,9 @@
           '</div></div>'; break;
       case 'p-line':
         h = '<span class="dt"></span><svg class="ln" viewBox="0 0 64 40" aria-hidden="true" style="width:64px;height:40px"><path d="M0 38H26L50 6H64" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>' +
-          '<div class="bx gl">' + tx + ar(18) + '</div>'; break;
+          // strelica pokazuje nazad, ka svijetlećoj tački (08.12.2026 — Nikola: „treba da pokazuje u pravcu tačke“)
+          '<div class="bx gl">' + (go ? '<span class="ar bk" style="width:18px;height:18px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:100%;height:100%">' +
+          '<path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' : '') + tx + '</div>'; break;
       case 'p-ribbon':
         h = '<div class="md gl rimx"><span class="nf">' + sic(icon, 'var(--icn)', 1.5, 36) + '</span></div>' +
           '<div class="rbw"><div class="rb"><span class="nf"><b>' + lab + '</b></span>' + ar(16) + '</div></div>' + (em ? '<span class="nf"><em>' + em + '</em></span>' : ''); break;
@@ -678,6 +680,8 @@
     '.ipz-line .dt::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1.5px solid var(--c);animation:ipzRg 2.8s cubic-bezier(.2,.7,.3,1) infinite;animation-delay:-1.2s}',
     '@keyframes ipzRg{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(2)}}',
     '.ipz-line .ln{flex:none;margin-top:-2px;color:var(--c)}',
+    '.ipz-line .ar.bk{color:var(--icn);animation-name:ipzNudgeL}',
+    '@keyframes ipzNudgeL{0%,100%{transform:translateX(0)}50%{transform:translateX(-4px)}}',
     '.ipz-line .bx{position:relative;display:flex;align-items:center;gap:12px;margin-top:-14px;padding:9px 16px 9px 14px;border-left:2px solid var(--c);border-radius:0 10px 10px 0;box-shadow:0 12px 26px rgba(0,0,0,.4)}',
     '.ipz-ribbon{display:inline-flex;flex-direction:column;align-items:center;padding:0 22px}',
     '.ipz-ribbon .md{position:relative;z-index:1;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;box-shadow:0 12px 26px rgba(0,0,0,.45)}',

@@ -148,7 +148,7 @@
   var RIC_NAME = { 'r-restoran': 'Restoran', 'r-vino': 'Vino', 'r-bar': 'Bar', 'r-kafa': 'Kafa', 'r-terasa': 'Terasa', 'r-kuhinja': 'Kuhinja',
                    'r-vip': 'Privatna sala', 'r-wc': 'Toalet', 'r-recepcija': 'Recepcija', 'r-meni': 'Meni', 'r-djeca': 'Dječiji kutak',
                    'r-parking': 'Parking', 'r-ulaz': 'Ulaz', 'r-izlaz': 'Izlaz', 'r-lift': 'Lift', 'r-stepenice': 'Stepenice', 'r-info': 'Info',
-                   'r-muzika': 'Živa muzika', 'r-proslava': 'Proslave', 'r-rostilj': 'Roštilj', 'r-desert': 'Deserti', 'r-pogled': 'Pogled', 'r-wifi': 'WiFi' };
+                   'r-muzika': 'Živa muzika', 'r-proslava': 'Proslave', 'r-rostilj': 'Roštilj', 'r-desert': 'Deserti', 'r-pogled': 'Pogled', 'r-wifi': 'WiFi', 'r-dron': 'Dron' };
   var RICS = Object.keys(RIC_NAME);
   var PREM_LINE = ['arrow-up', 'arrow-right', 'arrow-left', 'stairs-up', 'stairs-down', 'home', 'bed', 'sofa', 'bath', 'camera', 'play', 'pin', 'star', 'eye', 'link'];
   var A2R = { 'a-food': 'r-restoran', 'a-coffee': 'r-kafa', 'a-elevator': 'r-lift', 'a-parking': 'r-parking', 'a-wifi': 'r-wifi', 'a-info': 'r-info',
@@ -486,6 +486,9 @@
   // ───────── vođenje pogleda — samo u Pregledu, isto kao kod klijenta (javna.js) ─────────
   var lastArrive = false, pvG = 0, pvI = 0, pvDrag = false;
   var TURN_SPEED = { slow: [28, 1900], mid: [48, 1300], fast: [85, 800] };
+  // blago ubrzanje na početku i usporavanje na kraju (bez trzaja) — „smootherstep“
+  var SMOOTH = function (t) { return t * t * t * (t * (t * 6 - 15) + 10); };
+  var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   function pvOn() { return mode === 'preview' && T && T.turn !== 'off' && !!cur; }
   function pvV1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
   function pvV2(s) { return s && s.view2_yaw != null ? { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF } : null; }
@@ -495,7 +498,7 @@
     var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
     if (deg < 1.5) return;
     var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
-    V.animateTo(v, Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)));
+    V.animateTo(v, REDUCED ? 300 : Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
   }
   function pvGuide(s, how) {
     clearTimeout(pvG); clearTimeout(pvI);
@@ -1248,7 +1251,7 @@
     V.hideInfo();
     var c = hsCenter(h), w = V.panoToWorld(c.lon, c.lat);
     var arrive = null;
-    if (h.arrive === 'auto' && cur.plan_offset != null && t.plan_offset != null) {
+    if (h.arrive === 'auto' && !t.view_lock && cur.plan_offset != null && t.plan_offset != null) {
       arrive = { yaw: w.yaw + cur.plan_offset - t.plan_offset, pitch: 0, fov: IgniPano.FOV_DEF };
     }
     lastArrive = !!arrive;
@@ -1261,6 +1264,11 @@
     $('viewInfo').innerHTML = s.view_yaw != null
       ? 'Postavljen: smjer ' + r1(s.view_yaw) + '°, nagib ' + r1(s.view_pitch) + '°, zum ' + Math.round(s.view_fov) + '°.'
       : 'Nije postavljen — panorama se otvara gledajući u sredinu slike.';
+    $('viewLock').classList.toggle('on', !!s.view_lock);
+    $('viewLock').title = s.view_lock ? 'Zaključano: slika se UVIJEK otvara na početnom pogledu, odakle god da dođeš. Klikni da otključaš.'
+      : 'Otključano: kad dođeš preko strelice, gledaš u pravcu kretanja. Klikni da zaključaš na početni pogled.';
+    $('viewLockTxt').textContent = s.view_lock ? 'Zaključan' : 'Otključan';
+    if (s.view_lock) $('viewInfo').innerHTML += ' <b>🔒 Uvijek se otvara ovdje</b>, odakle god da dođeš.';
     var v2 = s.view2_yaw != null;
     $('view2Info').innerHTML = v2
       ? '<b>Pogled 2</b> (završni): smjer ' + r1(s.view2_yaw) + '°, nagib ' + r1(s.view2_pitch) + '°, zum ' + Math.round(s.view2_fov) + '°. Kod klijenta se kamera sama okrene na njega.'
@@ -1275,6 +1283,15 @@
       if (!d.ok) return toast(d.error, 'err');
       cur.view2_yaw = d.scene.view2_yaw; cur.view2_pitch = d.scene.view2_pitch; cur.view2_fov = d.scene.view2_fov;
       renderView(); toast(cur.view_yaw == null ? 'Pogled 2 sačuvan. Postavi i početni pogled (pogled 1).' : 'Pogled 2 sačuvan.');
+    });
+  };
+  $('viewLock').onclick = function () {
+    var on = !cur.view_lock;
+    if (on && cur.view_yaw == null) return toast('Prvo postavi početni pogled (Postavi trenutni pogled), pa ga zaključaj.', 'err');
+    api('PUT', '/scenes/' + cur.id, { view_lock: on }).then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      cur.view_lock = !!d.scene.view_lock; renderView();
+      toast(on ? 'Zaključano — ova slika se uvijek otvara na početnom pogledu.' : 'Otključano — preko strelice se gleda u pravcu kretanja.');
     });
   };
   $('viewGo2').onclick = function () { if (cur.view2_yaw != null) V.animateTo(view2Of(cur), 900); };

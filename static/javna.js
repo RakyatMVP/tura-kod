@@ -78,7 +78,8 @@
     var c = h.kind && h.kind !== 'door' ? { lon: h.points[0][0], lat: h.points[0][1] } : IgniPano.polygonCenter(h.points);
     var w = V.panoToWorld(c.lon, c.lat);
     var arrive = null;
-    if (h.arrive === 'auto' && cur.plan_offset != null && t.plan_offset != null)
+    // katanac na slici (view_lock): uvijek početni pogled, odakle god da dođeš
+    if (h.arrive === 'auto' && !t.view_lock && cur.plan_offset != null && t.plan_offset != null)
       arrive = { yaw: w.yaw + cur.plan_offset - t.plan_offset, pitch: 0, fov: IgniPano.FOV_DEF };
     openScene(t.id, arrive, { pt: c, eff: h.trans || null })
       .then(function () { busy = false; guide(t, arrive ? 'arrive' : 'start'); }, function () { busy = false; });
@@ -264,6 +265,9 @@
   // Kad posjetilac pomjeri sliku, ostaje gdje je ostavio; posle 5 s mirovanja kamera se vrati na završni pogled.
   // Brzina po turi (T.turn): off | slow | mid | fast. U editoru ovoga nema — samo u javnoj turi.
   var TURN_SPEED = { slow: [28, 1900], mid: [48, 1300], fast: [85, 800] };   // [stepeni u sekundi, najkraće ms]
+  // blago ubrzanje na početku i usporavanje na kraju (bez trzaja) — „smootherstep“; ko je u sistemu tražio manje pokreta → kratko
+  var SMOOTH = function (t) { return t * t * t * (t * (t * 6 - 15) + 10); };
+  var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var gTimer = 0, idleTimer = 0, dragging = false;
   function turnOn() { return !!(T && T.turn !== 'off' && cur); }
   function view1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
@@ -274,7 +278,7 @@
     var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
     if (deg < 1.5) return;
     var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
-    V.animateTo(v, Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)));
+    V.animateTo(v, REDUCED ? 300 : Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
   }
   function guide(s, mode) {
     clearTimeout(gTimer); clearTimeout(idleTimer);

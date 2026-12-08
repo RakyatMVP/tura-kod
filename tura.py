@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208i'          # cache-buster za css/js
+ASSET_VER = '20261208k'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -332,6 +332,7 @@ EXTRA_COLUMNS = [
     ('scenes', 'view2_yaw', 'REAL'),             # pogled 2 („završni“): kamera se sama okrene na njega (08.12.2026)
     ('scenes', 'view2_pitch', 'REAL'),
     ('scenes', 'view2_fov', 'REAL'),
+    ('scenes', 'view_lock', 'INTEGER'),          # katanac: uvijek se otvara na početnom pogledu, odakle god da dođeš (08.12.2026)
     ('tours', 'turn', 'TEXT'),                   # brzina okretanja kamere: off | slow | mid | fast (NULL = mid)
     ('hotspots', 'trans', 'TEXT'),               # prelaz za ovu strelicu: NULL = kao tura | walk | aim …                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
@@ -1646,6 +1647,7 @@ def scene_json(s):
         'thumb': u('thumb.jpg'), 'card': u('card.jpg'), 'web': u('web.jpg'), 'mob': u('mob.jpg'),
         'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
         'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
+        'view_lock': bool(s['view_lock']),
         'tilt': s['tilt'] or 0, 'roll': s['roll'] or 0, 'plan_offset': s['plan_offset'],
         'plan_src': plan_src(s), 'plan_auto': _jload(s['plan_auto']),
         'full': full_json(s, '%s/media/%s' % (PREFIX, base)),
@@ -1668,7 +1670,7 @@ def hotspot_json(h):
     k = h['kind'] or 'door'
     out = {'id': h['id'], 'scene_id': h['scene_id'], 'kind': k, 'label': h['label'],
            'target_id': h['target_id'], 'arrive': h['arrive'], 'points': pts,
-           'action': h['action'] or 'scene', 'gsv': h['gsv'] is None or bool(h['gsv'])}
+           'action': h['action'] or 'scene', 'gsv': h['gsv'] is None or bool(h['gsv']), 'trans': h['trans'] or ''}
     if k == 'door':
         out.update({'color': h['color'] or 'white', 'anim': h['anim'] if h['anim'] in DOOR_ANIMS else 'none',
                     'opacity': h['opacity'] if h['opacity'] is not None else 0.0,
@@ -1687,8 +1689,7 @@ def hotspot_json(h):
                     'anim': h['anim'] or ('pulse' if (h['icon'] == 'dot' and k == 'icon') else 'none'),
                     'style': h['style'] or ('bare' if k == 'floor' else 'badge'),
                     'opacity': h['opacity'] if h['opacity'] else 1.0,
-                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or '',
-                    'trans': h['trans'] or ''})
+                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or ''})
     return out
 
 
@@ -2368,6 +2369,8 @@ def api_scene_update(sid):
         if 'view_yaw' in d or 'view_pitch' in d or 'view_fov' in d:
             con.execute('UPDATE scenes SET view_yaw = ?, view_pitch = ?, view_fov = ? WHERE id = ?',
                         (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 10, 150), sid))
+        if 'view_lock' in d:
+            con.execute('UPDATE scenes SET view_lock = ? WHERE id = ?', (1 if d.get('view_lock') else 0, sid))
         if 'view2_yaw' in d:                                 # pogled 2; view2_yaw = null → ukloni
             if d.get('view2_yaw') is None:
                 con.execute('UPDATE scenes SET view2_yaw = NULL, view2_pitch = NULL, view2_fov = NULL WHERE id = ?', (sid,))
@@ -2436,7 +2439,7 @@ HS_ICONS = ('arrow-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-ur', '
             # premium ikone za restorane / ugostiteljstvo (01.12.2026)
             'r-restoran', 'r-vino', 'r-bar', 'r-kafa', 'r-terasa', 'r-kuhinja', 'r-vip', 'r-wc', 'r-recepcija', 'r-meni',
             'r-djeca', 'r-parking', 'r-ulaz', 'r-izlaz', 'r-lift', 'r-stepenice', 'r-info', 'r-muzika', 'r-proslava',
-            'r-rostilj', 'r-desert', 'r-pogled', 'r-wifi')
+            'r-rostilj', 'r-desert', 'r-pogled', 'r-wifi', 'r-dron')
 HS_COLORS = ('orange', 'white', 'dark', 'blue', 'green', 'red', 'yellow', 'purple',
              # premium boje (01.12.2026); 'brand' = boja brenda ture (tours.ui.brand)
              'gold', 'graphite', 'voli', 'bordo', 'copper', 'rose', 'emerald', 'navy', 'sage', 'brand')
@@ -2512,6 +2515,8 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
         f['arrive'] = d.get('arrive') if d.get('arrive') in ('auto', 'start') else 'auto'
     if not partial or 'gsv' in d:                    # strelica i na Google mapi (podrazumijevano da)
         f['gsv'] = 0 if d.get('gsv', True) in (False, 0, '0') else 1
+    if not partial or 'trans' in d:                  # prelaz za ovu strelicu / prolaz (NULL = kao tura)
+        f['trans'] = d.get('trans') if d.get('trans') in TRANSITIONS else None
     if kind == 'door':
         if not partial:
             f['action'] = 'scene'
@@ -2599,8 +2604,6 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
         f['opacity'] = _num(d, 'opacity', 0.3, 1.0, 'providnost')
     if not partial or 'sub' in d:
         f['sub'] = clean_text(d.get('sub'), 40)
-    if not partial or 'trans' in d:
-        f['trans'] = d.get('trans') if d.get('trans') in TRANSITIONS else None
     if not partial or 'flip' in d:
         f['flip'] = 1 if d.get('flip') else 0
     if not partial or 'num' in d:
@@ -3631,6 +3634,7 @@ def public_data(code):
             'id': s['id'], 'floor_id': s['floor_id'], 'name': s['name'], 'x': s['x'], 'y': s['y'],
             'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
             'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
+            'view_lock': s['view_lock'],
             'tilt': s['tilt'], 'roll': s['roll'], 'plan_offset': s['plan_offset'],
             'mob': base + d + '/mob.jpg', 'web': base + d + '/web.jpg', 'thumb': base + d + '/thumb.jpg',
             'full': ({k: v for k, v in s['full'].items() if k != 'urls'} if s['full'] else None),

@@ -1139,3 +1139,10 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .own-dl svg { width: 20px; height: 20px; flex: none; color: var(--accent, #ff7a2e); }
 .own-dl b { display: block; font: 650 13.5px var(--font); }
 .own-dl i { display: block; font-style: normal; color: var(--faint); font-size: 12px; }
+
+/* katanac na početnom pogledu (08.12.2026) */
+.lock-btn { display: inline-flex; align-items: center; gap: 6px; }
+.lock-btn svg { width: 15px; height: 15px; flex: none; }
+.lock-btn .shk { transform: translate(3.5px, -1.5px) rotate(18deg); transform-origin: 15.5px 10.5px; transition: transform .2s; }
+.lock-btn.on { background: rgba(255,179,107,.16); border-color: #ffb36b; color: #ffcf9a; }
+.lock-btn.on .shk { transform: none; }

@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208h'          # cache-buster za css/js
+ASSET_VER = '20261208i'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -96,7 +96,8 @@ PANO_WEB = 8192                          # računar
 PANO_MOB = 4096                          # telefon
 GRID_UNITS_W = 1600                      # „radna površina“ bez tlocrta: širina u jedinicama prikaza
 AREA_DEF = (40.0, 25.0)                  # podrazumijevana radna površina (m) — isti odnos kao stara mreža 1600×1000
-TRANSITIONS = ('walk', 'fly', 'fade', 'black', 'blur', 'slide', 'none')
+TRANSITIONS = ('walk', 'aim', 'fly', 'fade', 'black', 'blur', 'slide', 'none')   # aim = „Let naprijed“: zum pravo ka oznaci (08.12.2026)
+TURN_SPEEDS = ('off', 'slow', 'mid', 'fast')   # okretanje kamere ka početnom pogledu / pogledu 2 (javna tura)
 PANO_FULL_MAX = 16384                    # puna rezolucija (pločice), najviše ovoliko širine
 TILE_MAX = 4096                          # najveća pločica (svaka grafička podržava 4096)
 TILE_PAD = 2                             # preklop pločica (px) da se ne vide šavovi
@@ -327,7 +328,12 @@ EXTRA_COLUMNS = [
     ('hotspots', 'sub', 'TEXT'),                 # premium natpis: podnaslov (kapsula: „Dalje“, tabla: opis ispod naziva)
     ('hotspots', 'flip', 'INTEGER'),             # premium natpis okrenut u ogledalo (strelica lijevo); tekst ostaje čitljiv
     ('hotspots', 'num', 'TEXT'),
-    ('scenes', 'mr', 'TEXT'),                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
+    ('scenes', 'mr', 'TEXT'),
+    ('scenes', 'view2_yaw', 'REAL'),             # pogled 2 („završni“): kamera se sama okrene na njega (08.12.2026)
+    ('scenes', 'view2_pitch', 'REAL'),
+    ('scenes', 'view2_fov', 'REAL'),
+    ('tours', 'turn', 'TEXT'),                   # brzina okretanja kamere: off | slow | mid | fast (NULL = mid)
+    ('hotspots', 'trans', 'TEXT'),               # prelaz za ovu strelicu: NULL = kao tura | walk | aim …                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
 
 
@@ -1639,6 +1645,7 @@ def scene_json(s):
         'src_name': s['src_name'], 'created_at': s['created_at'],
         'thumb': u('thumb.jpg'), 'card': u('card.jpg'), 'web': u('web.jpg'), 'mob': u('mob.jpg'),
         'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
+        'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
         'tilt': s['tilt'] or 0, 'roll': s['roll'] or 0, 'plan_offset': s['plan_offset'],
         'plan_src': plan_src(s), 'plan_auto': _jload(s['plan_auto']),
         'full': full_json(s, '%s/media/%s' % (PREFIX, base)),
@@ -1680,7 +1687,8 @@ def hotspot_json(h):
                     'anim': h['anim'] or ('pulse' if (h['icon'] == 'dot' and k == 'icon') else 'none'),
                     'style': h['style'] or ('bare' if k == 'floor' else 'badge'),
                     'opacity': h['opacity'] if h['opacity'] else 1.0,
-                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or ''})
+                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or '',
+                    'trans': h['trans'] or ''})
     return out
 
 
@@ -1698,7 +1706,7 @@ def tour_full(tid):
     return {
         'id': t['id'], 'name': t['name'], 'client': t['client'], 'note': t['note'],
         'code': t['code'], 'published': bool(t['published']), 'start_scene_id': t['start_scene_id'],
-        'transition': t['transition'] or 'walk', 'owner_id': t['owner_id'],
+        'transition': t['transition'] or 'walk', 'turn': t['turn'] or 'mid', 'owner_id': t['owner_id'],
         'ui': ui_json(t, '%s/media/%d/' % (PREFIX, t['id'])),
         'created_at': t['created_at'], 'updated_at': t['updated_at'],
         'floors': [floor_json(f, counts.get(f['id'], 0)) for f in floors],
@@ -1905,6 +1913,11 @@ def api_tour_update(tid):
         if tr not in TRANSITIONS:
             return err('Nepoznat efekat prelaza.')
         con.execute('UPDATE tours SET transition = ? WHERE id = ?', (tr, tid))
+    if 'turn' in d:
+        tn = d.get('turn') or 'mid'
+        if tn not in TURN_SPEEDS:
+            return err('Nepoznata brzina okretanja.')
+        con.execute('UPDATE tours SET turn = ? WHERE id = ?', (tn, tid))
     if d.get('new_code'):
         con.execute('UPDATE tours SET code = ? WHERE id = ?', (new_code(), tid))
         audit('tour_newcode', 'Napravio novi javni link za turu „%s“ (stari više ne radi)' % t['name'])
@@ -2355,6 +2368,12 @@ def api_scene_update(sid):
         if 'view_yaw' in d or 'view_pitch' in d or 'view_fov' in d:
             con.execute('UPDATE scenes SET view_yaw = ?, view_pitch = ?, view_fov = ? WHERE id = ?',
                         (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 10, 150), sid))
+        if 'view2_yaw' in d:                                 # pogled 2; view2_yaw = null → ukloni
+            if d.get('view2_yaw') is None:
+                con.execute('UPDATE scenes SET view2_yaw = NULL, view2_pitch = NULL, view2_fov = NULL WHERE id = ?', (sid,))
+            else:
+                con.execute('UPDATE scenes SET view2_yaw = ?, view2_pitch = ?, view2_fov = ? WHERE id = ?',
+                            (fnum('view2_yaw', -360, 360), fnum('view2_pitch', -90, 90), fnum('view2_fov', 10, 150), sid))
         if 'tilt' in d or 'roll' in d:
             con.execute('UPDATE scenes SET tilt = ?, roll = ? WHERE id = ?',
                         (fnum('tilt', -180, 180), fnum('roll', -180, 180), sid))
@@ -2580,6 +2599,8 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
         f['opacity'] = _num(d, 'opacity', 0.3, 1.0, 'providnost')
     if not partial or 'sub' in d:
         f['sub'] = clean_text(d.get('sub'), 40)
+    if not partial or 'trans' in d:
+        f['trans'] = d.get('trans') if d.get('trans') in TRANSITIONS else None
     if not partial or 'flip' in d:
         f['flip'] = 1 if d.get('flip') else 0
     if not partial or 'num' in d:
@@ -3609,6 +3630,7 @@ def public_data(code):
         pub_scenes.append({
             'id': s['id'], 'floor_id': s['floor_id'], 'name': s['name'], 'x': s['x'], 'y': s['y'],
             'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
+            'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
             'tilt': s['tilt'], 'roll': s['roll'], 'plan_offset': s['plan_offset'],
             'mob': base + d + '/mob.jpg', 'web': base + d + '/web.jpg', 'thumb': base + d + '/thumb.jpg',
             'full': ({k: v for k, v in s['full'].items() if k != 'urls'} if s['full'] else None),
@@ -3631,7 +3653,7 @@ def public_data(code):
             continue
         hs.append(h)
     return jsonify(ok=True, tour={'name': full['name'], 'client': full['client'], 'start_scene_id': full['start_scene_id'],
-                                  'transition': full['transition'],
+                                  'transition': full['transition'], 'turn': full['turn'],
                                   'ui': ui_json(t, base),
                                   'floors': floors, 'scenes': pub_scenes, 'hotspots': hs,
                                   'admin_preview': admin_preview})

@@ -45,12 +45,22 @@
     <span>Prelaz</span>
     <select class="input sm-sel" id="trSel">
       <option value="walk">Hod naprijed</option>
+      <option value="aim">Let naprijed (ka oznaci)</option>
       <option value="fly">Uletanje</option>
       <option value="fade">Pretapanje</option>
       <option value="black">Kroz crno</option>
       <option value="blur">Zamućenje</option>
       <option value="slide">Klizanje</option>
       <option value="none">Bez efekta</option>
+    </select>
+  </label>
+  <label class="tr-sel" title="Kad posjetilac uđe u panoramu, kamera se sama okrene na početni pogled (ili pogled 2). Posle 5 s mirovanja vraća se na njega. Važi za cijelu turu — vidi se u „Pregled“ i kod klijenta.">
+    <span>Okretanje</span>
+    <select class="input sm-sel" id="turnSel">
+      <option value="off">Isključeno</option>
+      <option value="slow">Sporo</option>
+      <option value="mid">Srednje</option>
+      <option value="fast">Brzo</option>
     </select>
   </label>
   <div class="mode-sw" id="modeSw">
@@ -163,6 +173,7 @@
               <option value="start">Početni pogled te panorame</option>
             </select>
           </label>
+          <label class="field"><span>Prelaz</span><select class="input" id="dTrans"><option value="">Kao u turi</option><option value="walk">Hod naprijed — pogled ravno</option><option value="aim">Let naprijed — pravo ka oznaci</option></select></label>
           <div class="arrive-note" id="arriveNote"></div>
           <label class="check small" title="Kad je štiklirano, i na Google Street View-u iz ove panorame vodi strelica u izabranu panoramu."><input type="checkbox" id="dGsv"> Strelica na Google mapi</label>
           <button class="btn sm block-sm back-btn" id="dBack" hidden><svg class="ic"><use href="#i-back"/></svg><span id="dBackTxt">Nacrtaj prolaz nazad</span></button>
@@ -213,6 +224,7 @@
                 <option value="start">Početni pogled te panorame</option>
               </select>
             </label>
+            <label class="field"><span>Prelaz</span><select class="input" id="mkTrans"><option value="">Kao u turi</option><option value="walk">Hod naprijed — pogled ravno</option><option value="aim">Let naprijed — pravo ka oznaci</option></select></label>
             <label class="check small" title="Kad je štiklirano, i na Google Street View-u iz ove panorame vodi strelica u izabranu panoramu."><input type="checkbox" id="mkGsv"> Strelica na Google mapi</label>
             <button class="btn sm block-sm back-btn" id="mkBack" hidden><svg class="ic"><use href="#i-back"/></svg><span id="mkBackTxt">Napravi strelicu nazad</span></button>
           </div>
@@ -288,6 +300,12 @@
       <div class="row-btns">
         <button class="btn sm primary" id="viewSet">Postavi trenutni pogled</button>
         <button class="btn sm" id="viewGo">Idi na početni</button>
+      </div>
+      <p class="hint-sm" id="view2Info"></p>
+      <div class="row-btns">
+        <button class="btn sm" id="viewSet2">Postavi pogled 2</button>
+        <button class="btn sm" id="viewGo2" hidden>Idi na pogled 2</button>
+        <button class="btn sm ghost" id="viewDel2" hidden>Ukloni pogled 2</button>
       </div>
     </div>
 

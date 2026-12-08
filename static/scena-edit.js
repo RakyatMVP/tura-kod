@@ -291,7 +291,7 @@
     };
     // pločice: dok traje okretanje ka strelici, već se skidaju oštre pločice nove panorame za pogled u kom stižeš
     if (viaTransition && s.mr && V.prefetch) V.prefetch(s.mr, view || startView(s), { tilt: s.tilt || 0, roll: s.roll || 0 });
-    if (viaTransition && viaTransition.pt) return V.travel(viaTransition.pt, effect(), go);
+    if (viaTransition && viaTransition.pt) return V.travel(viaTransition.pt, viaTransition.eff || effect(), go);
     return viaTransition ? V.transition(go, { effect: effect() }) : go();
   }
 
@@ -311,13 +311,31 @@
   }
 
   // ───────── efekat prelaza (za cijelu turu) ─────────
-  var TR_NAME = { walk: 'Hod naprijed', fly: 'Uletanje', fade: 'Pretapanje', black: 'Kroz crno', blur: 'Zamućenje', slide: 'Klizanje', none: 'Bez efekta' };
+  var TR_NAME = { walk: 'Hod naprijed', aim: 'Let naprijed (ka oznaci)', fly: 'Uletanje', fade: 'Pretapanje', black: 'Kroz crno', blur: 'Zamućenje', slide: 'Klizanje', none: 'Bez efekta' };
   $('trSel').onchange = function () {
     var v = this.value;
     api('PUT', '/tours/' + TID, { transition: v }).then(function (d) {
       if (!d.ok) return toast(d.error, 'err');
       T.transition = v;
       toast('Prelaz za cijelu turu: ' + TR_NAME[v] + '. Probaj u „Pregled“ klikom na vrata.');
+      trOpts();
+    });
+  };
+  // „Kao u turi (…)“ u formama strelica pokazuje šta je trenutno za turu
+  function trOpts() {
+    ['mkTrans', 'dTrans'].forEach(function (id) {
+      var o = $(id) && $(id).querySelector('option[value=""]');
+      if (o) o.textContent = 'Kao u turi (' + (TR_NAME[T.transition || 'walk'] || 'Hod naprijed') + ')';
+    });
+  }
+  // okretanje kamere kod klijenta (za cijelu turu)
+  var TURN_NAME = { off: 'isključeno', slow: 'sporo', mid: 'srednje', fast: 'brzo' };
+  $('turnSel').onchange = function () {
+    var v = this.value;
+    api('PUT', '/tours/' + TID, { turn: v }).then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      T.turn = v;
+      toast(v === 'off' ? 'Okretanje kamere je isključeno.' : 'Okretanje kamere: ' + TURN_NAME[v] + '. Vidi se u „Pregled“ i u javnoj turi (u Uređivanju se kamera ne okreće sama).');
     });
   };
 
@@ -462,7 +480,42 @@
     if (m === 'edit') V.hideInfo();
     hint(m === 'preview' ? 'Pregled: ovako vidi posjetilac. Klikni na strelicu ili oznaku.' : '');
     renderDoors(); refreshHotspots();
+    if (m === 'preview') pvGuide(cur, 'start'); else { clearTimeout(pvG); clearTimeout(pvI); }
   }
+
+  // ───────── vođenje pogleda — samo u Pregledu, isto kao kod klijenta (javna.js) ─────────
+  var lastArrive = false, pvG = 0, pvI = 0, pvDrag = false;
+  var TURN_SPEED = { slow: [28, 1900], mid: [48, 1300], fast: [85, 800] };
+  function pvOn() { return mode === 'preview' && T && T.turn !== 'off' && !!cur; }
+  function pvV1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
+  function pvV2(s) { return s && s.view2_yaw != null ? { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF } : null; }
+  function pvFinal(s) { return pvV2(s) || pvV1(s); }
+  function pvTurn(v) {
+    var c = V.getView();
+    var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
+    if (deg < 1.5) return;
+    var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
+    V.animateTo(v, Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)));
+  }
+  function pvGuide(s, how) {
+    clearTimeout(pvG); clearTimeout(pvI);
+    if (!pvOn() || !s || cur !== s) return;
+    var f = pvFinal(s); if (!f) return;
+    if (how === 'arrive' || pvV2(s)) pvG = setTimeout(function () { if (pvOn() && cur === s && !pvDrag) pvTurn(f); }, how === 'arrive' ? 500 : 800);
+  }
+  function pvArm() { clearTimeout(pvI); if (pvOn() && pvFinal(cur)) pvI = setTimeout(pvIdle, 5000); }
+  function pvIdle() {
+    if (!pvOn() || pvDrag) return;
+    if ($('pv').querySelector('.ipv-card')) { pvI = setTimeout(pvIdle, 2000); return; }
+    pvTurn(pvFinal(cur));
+  }
+  ['pointerdown', 'touchstart'].forEach(function (ev) {
+    $('pv').addEventListener(ev, function () { pvDrag = true; clearTimeout(pvG); clearTimeout(pvI); }, { passive: true });
+  });
+  ['pointerup', 'pointercancel', 'touchend'].forEach(function (ev) {
+    window.addEventListener(ev, function () { if (pvDrag) { pvDrag = false; pvArm(); } }, { passive: true });
+  });
+  $('pv').addEventListener('wheel', function () { clearTimeout(pvG); pvArm(); }, { passive: true });
   function hint(t) { $('pvHint').innerHTML = t || ''; $('pvHint').hidden = !t; }
 
   // ───────── strelice, oznake, prolazi ─────────
@@ -528,6 +581,7 @@
     renderDoorStyle(h);
     if (document.activeElement !== $('dLabel')) $('dLabel').value = h.label || '';
     $('dArrive').value = h.arrive || 'auto';
+    $('dTrans').value = h.trans || '';
     var t = h.target_id ? scene(h.target_id) : null;
     $('dGo').disabled = !t;
     var note = '';
@@ -660,7 +714,7 @@
     segSet('mkAct', a);
     $('mkScene').hidden = a !== 'scene';
     if (a === 'scene') {
-      $('mkTarget').innerHTML = targetOptions(h); $('mkArrive').value = h.arrive || 'auto';
+      $('mkTarget').innerHTML = targetOptions(h); $('mkArrive').value = h.arrive || 'auto'; $('mkTrans').value = h.trans || '';
       $('mkGsv').checked = onGoogle(h); $('mkGsv').disabled = !h.target_id;
       var t = h.target_id ? scene(h.target_id) : null;
       var back = t && !T.hotspots.some(function (x) { return x.scene_id === t.id && x.target_id === cur.id; });
@@ -833,6 +887,7 @@
     saveDoor(h, data, 'Sačuvano.');
   };
   $('mkArrive').onchange = function () { var h = curMk(); if (h) saveDoor(h, { arrive: this.value }, 'Sačuvano.'); };
+  $('mkTrans').onchange = function () { var h = curMk(); if (h) saveDoor(h, { trans: this.value || null }, 'Prelaz sačuvan — probaj „Prođi“.'); };
   function gsvToast(on) { return on ? 'Ova strelica ide i na Google mapu.' : 'Ova strelica neće biti na Google mapi (u turi ostaje).'; }
   $('mkGsv').onchange = function () { var h = curMk(), on = this.checked; if (h) saveDoor(h, { gsv: on }, gsvToast(on)); };
   $('dGsv').onchange = function () { var h = curDoor(), on = this.checked; if (h) saveDoor(h, { gsv: on }, gsvToast(on)); };
@@ -878,7 +933,7 @@
     var h = curMk(); if (!h) return;
     var c = h.points[0], w = V.panoToWorld(c[0], c[1]), p = V.worldToPano(w.yaw + 12, w.pitch);
     var body = { kind: h.kind, points: [[p.lon, p.lat]] };
-    ['icon', 'label', 'sub', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv', 'flip', 'num']
+    ['icon', 'label', 'sub', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv', 'flip', 'num', 'trans']
       .forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
     api('POST', '/scenes/' + cur.id + '/hotspots', body).then(function (r) {
       if (!r.ok) return toast(r.error, 'err');
@@ -1009,7 +1064,7 @@
       var mount = mkMount(h), pitch = mount === 'floor' ? -28 : -4;
       var p = V.worldToPano(yawBack, pitch);
       var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
-      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
+      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num', 'trans'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
       if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip ? 0 : 1;          // nazad = na drugu stranu
       api('POST', '/scenes/' + t.id + '/hotspots', body).then(function (r) {
         if (!r.ok) return toast(r.error, 'err');
@@ -1045,7 +1100,7 @@
   function runAction(h) {
     if (!h) return Promise.resolve();
     var a = isMk(h) ? (h.action || 'scene') : 'scene';
-    if (a === 'scene') return goThrough(h);
+    if (a === 'scene') return goThrough(h).then(function () { if (mode === 'preview') pvGuide(cur, lastArrive ? 'arrive' : 'start'); });
     if (a === 'info') { V.showInfo({ title: h.label, text: h.info, prem: isPrem(h), color: h.color }); return Promise.resolve(); }
     if (a === 'url') { if (h.url) window.open(h.url, '_blank', 'noopener'); else toast('Oznaka nema link.', 'err'); }
     return Promise.resolve();
@@ -1072,6 +1127,7 @@
   $('dLabel').addEventListener('change', function () { var h = door(sel); if (h) saveDoor(h, { label: this.value.trim() }, 'Natpis sačuvan.'); });
   $('dLabel').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('dArrive').onchange = function () { var h = door(sel); if (h) saveDoor(h, { arrive: this.value }, 'Sačuvano.'); };
+  $('dTrans').onchange = function () { var h = door(sel); if (h) saveDoor(h, { trans: this.value || null }, 'Prelaz sačuvan — probaj „Prođi“.'); };
   $('dGo').onclick = function () { goThrough(door(sel)); };
   $('dDel').onclick = function () {
     var h = door(sel); if (!h) return;
@@ -1195,7 +1251,8 @@
     if (h.arrive === 'auto' && cur.plan_offset != null && t.plan_offset != null) {
       arrive = { yaw: w.yaw + cur.plan_offset - t.plan_offset, pitch: 0, fov: IgniPano.FOV_DEF };
     }
-    return openScene(t.id, arrive, { pt: c });
+    lastArrive = !!arrive;
+    return openScene(t.id, arrive, { pt: c, eff: h.trans || null });
   }
 
   // ───────── početni pogled ─────────
@@ -1204,7 +1261,30 @@
     $('viewInfo').innerHTML = s.view_yaw != null
       ? 'Postavljen: smjer ' + r1(s.view_yaw) + '°, nagib ' + r1(s.view_pitch) + '°, zum ' + Math.round(s.view_fov) + '°.'
       : 'Nije postavljen — panorama se otvara gledajući u sredinu slike.';
+    var v2 = s.view2_yaw != null;
+    $('view2Info').innerHTML = v2
+      ? '<b>Pogled 2</b> (završni): smjer ' + r1(s.view2_yaw) + '°, nagib ' + r1(s.view2_pitch) + '°, zum ' + Math.round(s.view2_fov) + '°. Kod klijenta se kamera sama okrene na njega.'
+      : 'Pogled 2 nije postavljen. Ako ga postaviš, kamera se kod klijenta posle ulaska sama okrene na njega.';
+    $('viewGo2').hidden = $('viewDel2').hidden = !v2;
+    $('viewSet2').textContent = v2 ? 'Postavi pogled 2 ponovo' : 'Postavi pogled 2';
   }
+  function view2Of(s) { return { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF }; }
+  $('viewSet2').onclick = function () {
+    var v = V.getView();
+    api('PUT', '/scenes/' + cur.id, { view2_yaw: v.yaw, view2_pitch: v.pitch, view2_fov: v.fov }).then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      cur.view2_yaw = d.scene.view2_yaw; cur.view2_pitch = d.scene.view2_pitch; cur.view2_fov = d.scene.view2_fov;
+      renderView(); toast(cur.view_yaw == null ? 'Pogled 2 sačuvan. Postavi i početni pogled (pogled 1).' : 'Pogled 2 sačuvan.');
+    });
+  };
+  $('viewGo2').onclick = function () { if (cur.view2_yaw != null) V.animateTo(view2Of(cur), 900); };
+  $('viewDel2').onclick = function () {
+    api('PUT', '/scenes/' + cur.id, { view2_yaw: null }).then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      cur.view2_yaw = cur.view2_pitch = cur.view2_fov = null;
+      renderView(); toast('Pogled 2 uklonjen.');
+    });
+  };
   $('viewSet').onclick = function () {
     var v = V.getView();
     api('PUT', '/scenes/' + cur.id, { view_yaw: v.yaw, view_pitch: v.pitch, view_fov: v.fov }).then(function (d) {
@@ -1347,6 +1427,8 @@
     renderAddArrow();
     if (!scene(SID0)) { location.href = P + '/panel/tura/' + TID; return; }
     $('trSel').value = T.transition || 'walk';
+    $('turnSel').value = T.turn || 'mid';
+    trOpts();
     $('backLink').href = P + '/panel/tura/' + TID + '#f=' + scene(SID0).floor_id;
     openScene(SID0, null, false);
   });

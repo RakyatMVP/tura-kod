@@ -58,7 +58,7 @@
     };
     // pločice: dok traje okretanje ka strelici, već se skidaju oštre pločice nove panorame za pogled u kom stižeš
     if (viaTransition && s.mr && V.prefetch) V.prefetch(s.mr, view || startView(s), { tilt: s.tilt || 0, roll: s.roll || 0 });
-    if (viaTransition && viaTransition.pt) return V.travel(viaTransition.pt, effect(), go);
+    if (viaTransition && viaTransition.pt) return V.travel(viaTransition.pt, viaTransition.eff || effect(), go);
     return viaTransition ? V.transition(go, { effect: effect() }) : go();
   }
   function preloadNeighbours(s) {
@@ -80,13 +80,13 @@
     var arrive = null;
     if (h.arrive === 'auto' && cur.plan_offset != null && t.plan_offset != null)
       arrive = { yaw: w.yaw + cur.plan_offset - t.plan_offset, pitch: 0, fov: IgniPano.FOV_DEF };
-    openScene(t.id, arrive, { pt: c })
-      .then(function () { busy = false; }, function () { busy = false; });
+    openScene(t.id, arrive, { pt: c, eff: h.trans || null })
+      .then(function () { busy = false; guide(t, arrive ? 'arrive' : 'start'); }, function () { busy = false; });
   }
   function jumpTo(id) {
     if (busy || !id || (cur && cur.id === id)) return;
     busy = true; stopSpin();
-    openScene(id, null, true).then(function () { busy = false; }, function () { busy = false; });
+    openScene(id, null, true).then(function () { busy = false; guide(scene(id), 'start'); }, function () { busy = false; });
   }
 
   function runAction(h) {
@@ -230,15 +230,15 @@
   document.addEventListener('fullscreenchange', function () {
     $('bFull').querySelector('use').setAttribute('href', document.fullscreenElement ? '#j-exit' : '#j-full');
   });
-  $('zIn').onclick = function () { stopSpin(); V.animateTo({ fov: V.getView().fov / 1.3 }, 250); };
-  $('zOut').onclick = function () { stopSpin(); V.animateTo({ fov: V.getView().fov * 1.3 }, 250); };
+  $('zIn').onclick = function () { userAct(); V.animateTo({ fov: V.getView().fov / 1.3 }, 250); };
+  $('zOut').onclick = function () { userAct(); V.animateTo({ fov: V.getView().fov * 1.3 }, 250); };
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { openDrawer(false); V.hideInfo(); }
     var v = V.getView(), step = e.shiftKey ? 30 : 10;
-    if (e.key === 'ArrowLeft') { stopSpin(); V.animateTo({ yaw: v.yaw - step }, 200); }
-    if (e.key === 'ArrowRight') { stopSpin(); V.animateTo({ yaw: v.yaw + step }, 200); }
-    if (e.key === 'ArrowUp') { stopSpin(); V.animateTo({ pitch: v.pitch + step }, 200); }
-    if (e.key === 'ArrowDown') { stopSpin(); V.animateTo({ pitch: v.pitch - step }, 200); }
+    if (e.key === 'ArrowLeft') { userAct(); V.animateTo({ yaw: v.yaw - step }, 200); }
+    if (e.key === 'ArrowRight') { userAct(); V.animateTo({ yaw: v.yaw + step }, 200); }
+    if (e.key === 'ArrowUp') { userAct(); V.animateTo({ pitch: v.pitch + step }, 200); }
+    if (e.key === 'ArrowDown') { userAct(); V.animateTo({ pitch: v.pitch - step }, 200); }
     if (e.key === '+' || e.key === '=') $('zIn').click();
     if (e.key === '-') $('zOut').click();
   });
@@ -257,6 +257,48 @@
   }
   function stopSpin() { spinOn = false; cancelAnimationFrame(spinRaf); }
   ['pointerdown', 'wheel', 'touchstart'].forEach(function (ev) { $('pv').addEventListener(ev, stopSpin, { passive: true }); });
+
+  // ───────── vođenje pogleda (08.12.2026) ─────────
+  // Dolazak preko strelice: prvo gledaš u pravcu kretanja, pa se kamera sama okrene na završni pogled
+  // (pogled 2 ako postoji, inače početni). Otvaranje na početnom pogledu: ako postoji pogled 2, kamera krene na njega.
+  // Kad posjetilac pomjeri sliku, ostaje gdje je ostavio; posle 5 s mirovanja kamera se vrati na završni pogled.
+  // Brzina po turi (T.turn): off | slow | mid | fast. U editoru ovoga nema — samo u javnoj turi.
+  var TURN_SPEED = { slow: [28, 1900], mid: [48, 1300], fast: [85, 800] };   // [stepeni u sekundi, najkraće ms]
+  var gTimer = 0, idleTimer = 0, dragging = false;
+  function turnOn() { return !!(T && T.turn !== 'off' && cur); }
+  function view1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
+  function view2(s) { return s && s.view2_yaw != null ? { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF } : null; }
+  function finalView(s) { return view2(s) || view1(s); }
+  function turnTo(v) {
+    var c = V.getView();
+    var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
+    if (deg < 1.5) return;
+    var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
+    V.animateTo(v, Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)));
+  }
+  function guide(s, mode) {
+    clearTimeout(gTimer); clearTimeout(idleTimer);
+    if (!turnOn() || !s || cur !== s) return false;
+    var f = finalView(s); if (!f) return false;
+    if (mode === 'arrive' || view2(s)) gTimer = setTimeout(function () { if (cur === s && !busy && !dragging) turnTo(f); }, mode === 'arrive' ? 500 : 800);
+    return true;
+  }
+  function armIdle() {
+    clearTimeout(idleTimer);
+    if (turnOn() && finalView(cur)) idleTimer = setTimeout(idleBack, 5000);
+  }
+  function idleBack() {
+    if (!turnOn() || busy || dragging) return;
+    if (document.visibilityState !== 'visible' || $('pv').querySelector('.ipv-card')) { idleTimer = setTimeout(idleBack, 2000); return; }
+    var f = finalView(cur); if (f) turnTo(f);
+  }
+  function userAct() { stopSpin(); clearTimeout(gTimer); armIdle(); }
+  $('pv').addEventListener('pointerdown', function () { dragging = true; clearTimeout(gTimer); clearTimeout(idleTimer); }, { passive: true });
+  $('pv').addEventListener('touchstart', function () { dragging = true; clearTimeout(gTimer); clearTimeout(idleTimer); }, { passive: true });
+  ['pointerup', 'pointercancel', 'touchend'].forEach(function (ev) {
+    window.addEventListener(ev, function () { if (dragging) { dragging = false; armIdle(); } }, { passive: true });
+  });
+  $('pv').addEventListener('wheel', function () { clearTimeout(gTimer); armIdle(); }, { passive: true });
 
   // ───────── brojanje posjeta (bez kolačića; admini se ne broje) ─────────
   var stats = (function () {
@@ -445,7 +487,7 @@
     openScene(first.id, null, false).then(function () {
       $('intro').classList.add('out');
       setTimeout(function () { $('intro').hidden = true; }, 700);
-      if (!fromHash) setTimeout(startSpin, 900);
+      if (!guide(first, 'start') && !fromHash) setTimeout(startSpin, 900);
     }).catch(function () {
       $('intro').querySelector('.intro-s').textContent = 'Panorama se ne može učitati. Pokušajte ponovo.';
       $('intro').querySelector('.intro-ring').style.display = 'none';

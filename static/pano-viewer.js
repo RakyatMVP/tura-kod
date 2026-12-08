@@ -1791,13 +1791,15 @@
        fade  = pretapanje                                                 black = kroz crno (klasično zatamnjenje)
        blur  = zamućenje                                                  slide = klizanje u stranu (prema smjeru vrata)
        none  = odmah, bez efekta */
-    var EFFECTS = ['walk', 'fly', 'fade', 'black', 'blur', 'slide', 'none'];
+    // aim = „Let naprijed“ (08.12.2026): kao hod naprijed, ali se prije prelaza pogled nagne pravo ka oznaci (i dolje — za dron)
+    var EFFECTS = ['walk', 'aim', 'fly', 'fade', 'black', 'blur', 'slide', 'none'];
     var blk = document.createElement('div'); blk.className = 'ipv-black'; el.appendChild(blk);
     var easeOut = function (t) { return 1 - Math.pow(1 - t, 3); };
     var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     function transition(fn, o) {
       o = o || {};
       var eff = EFFECTS.indexOf(o.effect) >= 0 ? o.effect : 'walk', dir = o.dir || 1;
+      if (eff === 'aim') eff = 'walk';                   // sam prelaz (ulazak u novu sobu) je isti kao hod naprijed
       if (eff === 'none' || !S.loaded) return Promise.resolve(fn());
       var ctx = snap.getContext('2d');
       snap.width = canvas.width; snap.height = canvas.height;
@@ -1838,6 +1840,7 @@
       var pitch = 0, pre;
       if (eff === 'none') pre = Promise.resolve();
       else if (eff === 'walk') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(32, v.fov * 0.6) }, 560);
+      else if (eff === 'aim') pre = animateTo({ yaw: w.yaw, pitch: Math.max(-75, Math.min(70, w.pitch)), fov: Math.max(FOV_MIN, v.fov * 0.5) }, 720);
       else if (eff === 'fly') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(40, v.fov * 0.85) }, 380);
       else if (eff === 'slide') pre = Promise.resolve();
       else pre = animateTo({ yaw: w.yaw, pitch: pitch }, 380);

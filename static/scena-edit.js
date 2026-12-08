@@ -334,7 +334,7 @@
     var v = this.value;
     api('PUT', '/tours/' + TID, { turn: v }).then(function (d) {
       if (!d.ok) return toast(d.error, 'err');
-      T.turn = v;
+      T.turn = v; if (cur) renderView();
       toast(v === 'off' ? 'Okretanje kamere je isključeno.' : 'Okretanje kamere: ' + TURN_NAME[v] + '. Vidi se u „Pregled“ i u javnoj turi (u Uređivanju se kamera ne okreće sama).');
     });
   };
@@ -489,7 +489,8 @@
   // blago ubrzanje na početku i usporavanje na kraju (bez trzaja) — „smootherstep“
   var SMOOTH = function (t) { return t * t * t * (t * (t * 6 - 15) + 10); };
   var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function pvOn() { return mode === 'preview' && T && T.turn !== 'off' && !!cur; }
+  function pvSpeed(s) { return (s && s.turn) || (T && T.turn) || 'mid'; }      // slika ima prednost nad turom
+  function pvOn() { return mode === 'preview' && T && !!cur && pvSpeed(cur) !== 'off'; }
   function pvV1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
   function pvV2(s) { return s && s.view2_yaw != null ? { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF } : null; }
   function pvFinal(s) { return pvV2(s) || pvV1(s); }
@@ -497,7 +498,7 @@
     var c = V.getView();
     var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
     if (deg < 1.5) return;
-    var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
+    var sp = TURN_SPEED[pvSpeed(cur)] || TURN_SPEED.mid;
     V.animateTo(v, REDUCED ? 300 : Math.min(sp[2], Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
   }
   function pvGuide(s, how) {
@@ -1274,6 +1275,10 @@
       ? '<b>Pogled 2</b> (završni): smjer ' + r1(s.view2_yaw) + '°, nagib ' + r1(s.view2_pitch) + '°, zum ' + Math.round(s.view2_fov) + '°. Kod klijenta se kamera sama okrene na njega.'
       : 'Pogled 2 nije postavljen. Ako ga postaviš, kamera se kod klijenta posle ulaska sama okrene na njega.';
     $('viewGo2').hidden = $('viewDel2').hidden = !v2;
+    $('sceneTurn').value = s.turn || '';
+    var tn0 = $('sceneTurn').querySelector('option[value=""]');
+    if (tn0) tn0.textContent = 'Kao u turi (' + (TURN_NAME[T.turn || 'mid'] || 'srednje') + ')';
+    if (s.turn) $('viewInfo').innerHTML += ' Okretanje u ovoj slici: <b>' + TURN_NAME[s.turn] + '</b>.';
     $('viewSet2').textContent = v2 ? 'Postavi pogled 2 ponovo' : 'Postavi pogled 2';
   }
   function view2Of(s) { return { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF }; }
@@ -1292,6 +1297,14 @@
       if (!d.ok) return toast(d.error, 'err');
       cur.view_lock = !!d.scene.view_lock; renderView();
       toast(on ? 'Zaključano — ova slika se uvijek otvara na početnom pogledu.' : 'Otključano — preko strelice se gleda u pravcu kretanja.');
+    });
+  };
+  $('sceneTurn').onchange = function () {
+    var v = this.value;
+    api('PUT', '/scenes/' + cur.id, { turn: v || null }).then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      cur.turn = d.scene.turn || ''; renderView();
+      toast(v ? 'Okretanje u ovoj slici: ' + TURN_NAME[v] + '.' : 'Ova slika se okreće kao cijela tura (' + TURN_NAME[T.turn || 'mid'] + ').');
     });
   };
   $('viewGo2').onclick = function () { if (cur.view2_yaw != null) V.animateTo(view2Of(cur), 900); };

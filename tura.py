@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208l'          # cache-buster za css/js
+ASSET_VER = '20261208m'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -332,7 +332,8 @@ EXTRA_COLUMNS = [
     ('scenes', 'view2_yaw', 'REAL'),             # pogled 2 („završni“): kamera se sama okrene na njega (08.12.2026)
     ('scenes', 'view2_pitch', 'REAL'),
     ('scenes', 'view2_fov', 'REAL'),
-    ('scenes', 'view_lock', 'INTEGER'),          # katanac: uvijek se otvara na početnom pogledu, odakle god da dođeš (08.12.2026)
+    ('scenes', 'view_lock', 'INTEGER'),
+    ('scenes', 'turn', 'TEXT'),                  # okretanje u ovoj slici: NULL = kao tura | off | slow | mid | fast          # katanac: uvijek se otvara na početnom pogledu, odakle god da dođeš (08.12.2026)
     ('tours', 'turn', 'TEXT'),                   # brzina okretanja kamere: off | slow | mid | fast (NULL = mid)
     ('hotspots', 'trans', 'TEXT'),               # prelaz za ovu strelicu: NULL = kao tura | walk | aim …                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
@@ -1647,7 +1648,7 @@ def scene_json(s):
         'thumb': u('thumb.jpg'), 'card': u('card.jpg'), 'web': u('web.jpg'), 'mob': u('mob.jpg'),
         'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
         'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
-        'view_lock': bool(s['view_lock']),
+        'view_lock': bool(s['view_lock']), 'turn': s['turn'] or '',
         'tilt': s['tilt'] or 0, 'roll': s['roll'] or 0, 'plan_offset': s['plan_offset'],
         'plan_src': plan_src(s), 'plan_auto': _jload(s['plan_auto']),
         'full': full_json(s, '%s/media/%s' % (PREFIX, base)),
@@ -2371,6 +2372,11 @@ def api_scene_update(sid):
                         (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 10, 150), sid))
         if 'view_lock' in d:
             con.execute('UPDATE scenes SET view_lock = ? WHERE id = ?', (1 if d.get('view_lock') else 0, sid))
+        if 'turn' in d:                                      # brzina okretanja za ovu sliku ('' / null = kao tura)
+            tn = d.get('turn') or None
+            if tn is not None and tn not in TURN_SPEEDS:
+                return err('Nepoznata brzina okretanja.')
+            con.execute('UPDATE scenes SET turn = ? WHERE id = ?', (tn, sid))
         if 'view2_yaw' in d:                                 # pogled 2; view2_yaw = null → ukloni
             if d.get('view2_yaw') is None:
                 con.execute('UPDATE scenes SET view2_yaw = NULL, view2_pitch = NULL, view2_fov = NULL WHERE id = ?', (sid,))
@@ -3634,7 +3640,7 @@ def public_data(code):
             'id': s['id'], 'floor_id': s['floor_id'], 'name': s['name'], 'x': s['x'], 'y': s['y'],
             'view_yaw': s['view_yaw'], 'view_pitch': s['view_pitch'], 'view_fov': s['view_fov'],
             'view2_yaw': s['view2_yaw'], 'view2_pitch': s['view2_pitch'], 'view2_fov': s['view2_fov'],
-            'view_lock': s['view_lock'],
+            'view_lock': s['view_lock'], 'turn': s['turn'],
             'tilt': s['tilt'], 'roll': s['roll'], 'plan_offset': s['plan_offset'],
             'mob': base + d + '/mob.jpg', 'web': base + d + '/web.jpg', 'thumb': base + d + '/thumb.jpg',
             'full': ({k: v for k, v in s['full'].items() if k != 'urls'} if s['full'] else None),

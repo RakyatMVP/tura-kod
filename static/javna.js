@@ -269,7 +269,8 @@
   var SMOOTH = function (t) { return t * t * t * (t * (t * 6 - 15) + 10); };
   var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var gTimer = 0, idleTimer = 0, dragging = false;
-  function turnOn() { return !!(T && T.turn !== 'off' && cur); }
+  function speedOf(s) { return (s && s.turn) || (T && T.turn) || 'mid'; }      // slika ima prednost nad turom
+  function turnOn() { return !!(T && cur && speedOf(cur) !== 'off'); }
   function view1(s) { return s && s.view_yaw != null ? { yaw: s.view_yaw, pitch: s.view_pitch || 0, fov: s.view_fov || IgniPano.FOV_DEF } : null; }
   function view2(s) { return s && s.view2_yaw != null ? { yaw: s.view2_yaw, pitch: s.view2_pitch || 0, fov: s.view2_fov || IgniPano.FOV_DEF } : null; }
   function finalView(s) { return view2(s) || view1(s); }
@@ -277,7 +278,7 @@
     var c = V.getView();
     var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
     if (deg < 1.5) return;
-    var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
+    var sp = TURN_SPEED[speedOf(cur)] || TURN_SPEED.mid;
     V.animateTo(v, REDUCED ? 300 : Math.min(sp[2], Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
   }
   function guide(s, mode) {

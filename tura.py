@@ -59,10 +59,11 @@ import urllib.error
 import urllib.parse
 import tempfile
 import subprocess
+import zipfile
 from functools import wraps
 
 from flask import (Flask, request, jsonify, redirect, render_template, g,
-                   make_response, send_from_directory, abort)
+                   make_response, send_from_directory, abort, Response)
 from werkzeug.security import generate_password_hash, check_password_hash
 from PIL import Image, ImageOps
 
@@ -77,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208d'          # cache-buster za css/js
+ASSET_VER = '20261208e'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -1145,6 +1146,115 @@ def _mr_status(tid):
     return {'ok': True, 'scenes': out, 'done': done, 'total': len(rows), 'busy': busy}
 
 
+# ─────────────────────────── PREUZIMANJE ORIGINALA (08.12.2026) ───────────────────────────
+# Svaki admin može preuzeti originale svih panorama bilo koje ture (bez obzira u čijem je tabu) kao jedan ZIP.
+# Slike se ne sažimaju (ZIP_STORED) i šalju se odmah, dio po dio — server ne pravi privremeni fajl.
+_BAD_FN = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+
+
+def _safe_fn(x, default='panorama'):
+    x = _BAD_FN.sub(' ', (x or '').strip()).strip(' .')
+    return re.sub(r'\s+', ' ', x)[:120] or default
+
+
+class _ZipSink:
+    """Fajl-objekat bez seek-a: zipfile u njega piše, a mi odmah šaljemo ono što se skupilo."""
+    def __init__(self):
+        self.buf, self.pos = [], 0
+
+    def write(self, b):
+        b = bytes(b)
+        self.buf.append(b)
+        self.pos += len(b)
+        return len(b)
+
+    def tell(self):
+        return self.pos
+
+    def flush(self):
+        pass
+
+    def take(self):
+        out = b''.join(self.buf)
+        self.buf = []
+        return out
+
+
+def _originals_list(tid):
+    con = db()
+    floors = con.execute('SELECT id, name FROM floors WHERE tour_id = ? ORDER BY sort, id', (tid,)).fetchall()
+    multi = len(floors) > 1
+    items, notes, total = [], [], 0
+    for fi, f in enumerate(floors):
+        rows = con.execute('SELECT * FROM scenes WHERE floor_id = ? ORDER BY sort, id', (f['id'],)).fetchall()
+        folder = ('%02d %s/' % (fi + 1, _safe_fn(f['name'], 'Etaža'))) if multi else ''
+        for i, s in enumerate(rows):
+            d = os.path.join(tour_dir(tid), s['dir'])
+            src = os.path.join(d, s['orig_file']) if s['orig_file'] else None
+            if not src or not os.path.isfile(src):
+                src = os.path.join(d, 'web.jpg')
+                if not os.path.isfile(src):
+                    notes.append('%s — nema slike na serveru' % (s['name'],))
+                    continue
+                notes.append('%s — original ne postoji, poslata je web verzija (do 8192 px)' % (s['name'],))
+            ext = os.path.splitext(src)[1].lower() or '.jpg'
+            name = '%s%02d %s%s' % (folder, i + 1, _safe_fn(s['name']), ext)
+            sz = os.path.getsize(src)
+            total += sz
+            items.append((name, src, sz))
+    return items, notes, total
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/originals', methods=['GET'])
+@api_login_required
+def api_originals_info(tid):
+    if not get_tour(tid):
+        return err('Tura ne postoji.', 404)
+    items, notes, total = _originals_list(tid)
+    return jsonify(ok=True, n=len(items), bytes=total, notes=notes)
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/originals.zip', methods=['GET'])
+@api_login_required
+def api_originals_zip(tid):
+    t = get_tour(tid)
+    if not t:
+        return err('Tura ne postoji.', 404)
+    items, notes, total = _originals_list(tid)
+    if not items:
+        return err('Ova tura nema panorama.', 404)
+    audit('tour_download', 'Preuzeo originale (%d panorama, %.0f MB) — tura „%s“' % (len(items), total / 1048576.0, t['name']))
+    db().commit()
+    zname = '%s - originali.zip' % _safe_fn(t['name'], 'tura')
+
+    def gen():
+        sink = _ZipSink()
+        zf = zipfile.ZipFile(sink, 'w', zipfile.ZIP_STORED, allowZip64=True)
+        for name, src, sz in items:
+            zi = zipfile.ZipInfo(name, date_time=time.localtime(os.path.getmtime(src))[:6])
+            zi.compress_type = zipfile.ZIP_STORED
+            with open(src, 'rb') as fh, zf.open(zi, 'w', force_zip64=True) as dst:
+                while True:
+                    chunk = fh.read(1048576)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+                    yield sink.take()
+            yield sink.take()
+        if notes:
+            zf.writestr('napomena.txt', 'Napomena uz originale ture „%s“:\r\n\r\n%s\r\n' % (t['name'], '\r\n'.join(notes)))
+        zf.close()
+        yield sink.take()
+
+    ascii_name = zname.encode('ascii', 'ignore').decode() or 'originali.zip'
+    resp = Response(gen(), mimetype='application/zip')
+    resp.headers['Content-Disposition'] = "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (
+        ascii_name.replace('"', ''), urllib.parse.quote(zname))
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Accel-Buffering'] = 'no'
+    return resp
+
+
 @app.route(PREFIX + '/api/tours/<int:tid>/tiles', methods=['GET'])
 @api_login_required
 def api_tiles_get(tid):
@@ -1686,6 +1796,7 @@ def api_tours():
         'SELECT t.*, '
         ' (SELECT COUNT(*) FROM scenes s WHERE s.tour_id = t.id) AS n_scenes, '
         ' (SELECT COUNT(*) FROM floors f WHERE f.tour_id = t.id) AS n_floors, '
+        ' (SELECT COALESCE(SUM(s.bytes), 0) FROM scenes s WHERE s.tour_id = t.id) AS orig_bytes, '
         ' a.name AS cb_name, o.id AS ow_id '
         'FROM tours t LEFT JOIN admins a ON a.id = t.created_by LEFT JOIN admins o ON o.id = t.owner_id '
         'ORDER BY t.updated_at DESC').fetchall()
@@ -1698,7 +1809,7 @@ def api_tours():
                 cover = media_url(s['tour_id'], s['dir'] + '/card.jpg')
         out.append({
             'id': t['id'], 'name': t['name'], 'client': t['client'], 'published': bool(t['published']),
-            'n_scenes': t['n_scenes'], 'n_floors': t['n_floors'], 'cover': cover,
+            'n_scenes': t['n_scenes'], 'n_floors': t['n_floors'], 'cover': cover, 'orig_bytes': t['orig_bytes'],
             'created_at': t['created_at'], 'updated_at': t['updated_at'], 'created_by': t['cb_name'],
             'owner_id': t['ow_id'],
         })

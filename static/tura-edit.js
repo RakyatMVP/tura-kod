@@ -1382,6 +1382,7 @@
       body: field('fName', 'Naziv ture', 'text', 'maxlength="120" value="' + esc(T.name) + '"') +
             field('fClient', 'Klijent', 'text', 'maxlength="120" value="' + esc(T.client) + '"') + ownSel +
             '<label class="field"><span>Napomena (vide samo admini)</span><textarea class="input area" id="fNote" maxlength="2000" rows="3">' + esc(T.note) + '</textarea></label>' +
+            dlZone() +
             '<div class="danger-zone"><div><b>Obriši turu</b><span>Briše turu, sve etaže, panorame i tlocrte sa servera.</span></div>' +
             '<button type="button" class="btn sm danger" id="delTour">Obriši turu</button></div>',
       submit: function () {
@@ -1394,8 +1395,20 @@
           renderAll(); toast('Sačuvano.'); return true;
         });
       },
-      after: function () { $('delTour').onclick = deleteTour; }
+      after: function () {
+        $('delTour').onclick = deleteTour;
+        if ($('dlOrig')) $('dlOrig').addEventListener('click', function () { toast('Preuzimanje originala je krenulo — prati ga u browseru (Preuzimanja).'); });
+      }
     });
+  }
+  // preuzimanje originala svih panorama (ZIP) — 08.12.2026
+  function dlZone() {
+    var n = T.scenes.length, b = 0;
+    T.scenes.forEach(function (s) { b += s.bytes || 0; });
+    var mb = Math.round(b / 1048576), sz = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
+    if (!n) return '';
+    return '<div class="dl-zone"><div><b>Originalne slike</b><span>' + n + (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' panorame' : ' panorama') + (mb ? ' · ~' + sz : '') + ' — jedan ZIP, samo originali</span></div>' +
+      '<a class="btn sm" href="' + P + '/api/tours/' + TID + '/originals.zip" download id="dlOrig">⬇ Preuzmi originale</a></div>';
   }
   function deleteTour() {
     var total = T.scenes.length;

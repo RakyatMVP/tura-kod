@@ -266,7 +266,7 @@
     return '<a class="tour-card" href="' + P + '/panel/tura/' + t.id + '" draggable="true" data-tid="' + t.id + '">' +
       '<div class="tc-cover">' + cover +
         '<span class="tc-badge ' + (t.published ? 'on' : '') + '">' + (t.published ? 'Objavljena' : 'Nije objavljena') + '</span>' +
-        '<button class="tc-more" data-more="' + t.id + '" title="Predaj drugom adminu">⋯</button></div>' +
+        '<button class="tc-more" data-more="' + t.id + '" title="Preuzmi originale · predaj drugom adminu">⋯</button></div>' +
       '<div class="tc-body">' +
         '<div class="tc-name">' + esc(t.name) + '</div>' +
         (t.client ? '<div class="tc-client">' + esc(t.client) + '</div>' : '') +
@@ -331,7 +331,11 @@
     closeOwnPop();
     var t = tourById(tid); if (!t) return;
     ownPop = document.createElement('div'); ownPop.className = 'own-pop';
-    ownPop.innerHTML = '<div class="own-pop-t">Predaj turu adminu</div>' + TD.admins.map(function (a) {
+    var mb = Math.round((t.orig_bytes || 0) / 1048576);
+    ownPop.innerHTML = (t.n_scenes ? '<a class="own-dl" href="' + P + '/api/tours/' + tid + '/originals.zip" download>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span><b>Preuzmi originale</b><i>' + plural(t.n_scenes, 'panorama', 'panorame', 'panorama') + (mb ? ' · ~' + (mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB') : '') + ' · ZIP</i></span></a>' : '') +
+      '<div class="own-pop-t">Predaj turu adminu</div>' + TD.admins.map(function (a) {
       return '<button data-oid="' + a.id + '"' + (a.id === t.owner_id ? ' class="cur" disabled' : '') + '><span class="own-av sm">' + esc(initials(a.name)) + '</span>' +
         esc(a.name) + (a.id === TD.me_id ? ' (ti)' : '') + (a.id === t.owner_id ? ' <i>— sada</i>' : '') + '</button>';
     }).join('');
@@ -340,6 +344,7 @@
     ownPop.style.left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.right - pw)) + 'px';
     ownPop.style.top = (r.bottom + ph + 8 > window.innerHeight ? Math.max(8, r.top - ph - 4) : r.bottom + 4) + 'px';
     ownPop.addEventListener('click', function (e) {
+      if (e.target.closest('.own-dl')) { setTimeout(closeOwnPop, 50); toast('Preuzimanje originala je krenulo — prati ga u browseru (Preuzimanja).'); return; }
       var b = e.target.closest('[data-oid]'); if (!b || b.disabled) return;
       closeOwnPop(); setOwner(tid, parseInt(b.getAttribute('data-oid'), 10));
     });
@@ -393,7 +398,7 @@
 
   // ───────── Statistika ─────────
   var ACTIONS = {
-    tour_create: 'Nova tura', tour_update: 'Izmjena ture', tour_ui: 'Izgled ture', tour_delete: 'Brisanje ture', tour_owner: 'Predaja ture',
+    tour_create: 'Nova tura', tour_update: 'Izmjena ture', tour_ui: 'Izgled ture', tour_delete: 'Brisanje ture', tour_owner: 'Predaja ture', tour_download: 'Preuzimanje originala', tiles: 'Pločice',
     floor_create: 'Nova etaža', floor_rename: 'Etaža', floor_scale: 'Razmjera', floor_north: 'Sjever', floor_delete: 'Brisanje etaže',
     plan_upload: 'Tlocrt', plan_delete: 'Tlocrt',
     scene_upload: 'Panorama', scene_delete: 'Brisanje panorame', scene_move: 'Panorama',

@@ -223,11 +223,15 @@
         <details class="mf-sec" data-s="txt" open><summary>Natpis</summary>
           <label class="field"><span id="mkLabelT">Natpis</span><input class="input" id="mkLabel" maxlength="60" placeholder="npr. Terasa"></label>
           <label class="field" id="mkSubRow"><span id="mkSubT">Podnaslov</span><input class="input" id="mkSub" maxlength="40" placeholder="npr. Otvorena kuhinja"></label>
+          <label class="field" id="mkNumRow" hidden><span id="mkNumT">Broj</span><input class="input" id="mkNum" maxlength="6" placeholder="npr. 61"></label>
           <label class="check small" id="mkAlwaysRow"><input type="checkbox" id="mkAlways"> natpis uvijek vidljiv (inače kad se pređe mišem)</label>
         </details>
 
         <details class="mf-sec" data-s="look" open><summary>Izgled</summary>
           <div class="field" id="mkShapeRow"><span id="mkShapeT">Oblik</span><div class="pk-grid sm" id="mkShapes"></div></div>
+          <div class="field" id="mkFlipRow" hidden><span>Smjer natpisa</span>
+            <div class="seg full" id="mkFlip"><button data-v="r">Desno →</button><button data-v="l">← Lijevo (ogledalo)</button></div>
+          </div>
           <div class="field" id="mkIconRow"><span>Ikona</span><div class="mk-grid sm" id="mkIcons"></div></div>
           <div class="field"><span>Boja</span><div class="mk-sw" id="mkColors"></div></div>
           <div class="field" id="mkAnimPRow"><span>Animacija</span>

@@ -1070,6 +1070,11 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .pk-grid.sm .pk-tile.cs { background: var(--bg-2); }
 .pk-grid.sm .pk-tile.cs .mk-b { width: 28px; height: 28px; }
 .pk-grid.sm .pk-tile small { font-size: 10.5px; }
+/* drugi premium set natpisa (08.12.2026): sličice se same smanje da stanu (fitTiles u scena-edit.js) */
+.pk-demo { position: relative; }
+.pk-fit { position: relative; display: block; width: 100%; height: 46px; flex: none; overflow: hidden; }
+.pk-grid.sm .pk-tile.s.n { justify-content: flex-start; padding-top: 5px; height: auto; min-height: 76px; }
+.pk-grid.sm .pk-tile.s.n small { line-height: 1.15; }
 .pk-sub { grid-column: 1 / -1; font-size: 10.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--faint); margin: 4px 0 -1px; }
 .pk-sub:first-child { margin-top: 0; }
 

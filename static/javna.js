@@ -51,7 +51,7 @@
               return { id: h.id, kind: h.kind || 'door', points: h.points, label: h.label, icon: h.icon, color: h.color,
                        size: h.size, labelAlways: h.label_always, rot: h.rot, mount: h.mount, scale: h.scale,
                        wall: h.wall, anim: h.anim, style: h.style, opacity: h.opacity, opacityH: h.opacity_h, edge: h.edge,
-                       sub: h.sub, action: h.action };
+                       sub: h.sub, action: h.action, flip: h.flip, num: h.num };
             }));
           preloadNeighbours(s);
         });

@@ -77,7 +77,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261201c'          # cache-buster za css/js
+ASSET_VER = '20261208a'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -324,6 +324,8 @@ EXTRA_COLUMNS = [
     ('scenes', 'plan_src', 'TEXT'),              # smjer na tlocrtu: 'auto' (iz strelica) | 'manual' (klik na plan)
     ('scenes', 'plan_auto', 'TEXT'),             # automatski smjer: JSON {n: broj strelica, spread: najveće odstupanje °}
     ('hotspots', 'sub', 'TEXT'),                 # premium natpis: podnaslov (kapsula: „Dalje“, tabla: opis ispod naziva)
+    ('hotspots', 'flip', 'INTEGER'),             # premium natpis okrenut u ogledalo (strelica lijevo); tekst ostaje čitljiv
+    ('hotspots', 'num', 'TEXT'),                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
 
 
@@ -1368,7 +1370,7 @@ def hotspot_json(h):
                     'anim': h['anim'] or ('pulse' if (h['icon'] == 'dot' and k == 'icon') else 'none'),
                     'style': h['style'] or ('bare' if k == 'floor' else 'badge'),
                     'opacity': h['opacity'] if h['opacity'] else 1.0,
-                    'sub': h['sub'] or ''})
+                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or ''})
     return out
 
 
@@ -2118,7 +2120,10 @@ HS_MOUNTS = ('float', 'floor', 'wall')
 HS_ANIMS = ('none', 'pulse', 'ripple', 'breathe', 'bounce', 'flow', 'glow', 'blink', 'hop', 'wobble', 'float', 'heartbeat', 'swing',
             'still')                                    # still = premium oznaka bez animacije
 # premium natpisi: medaljon, staklena kapsula, tabla, tačka sa karticom
-HS_STYLES = ('badge', 'ring', 'bare', 'p-med', 'p-pill', 'p-plq', 'p-dot')
+HS_STYLES = ('badge', 'ring', 'bare', 'p-med', 'p-pill', 'p-plq', 'p-dot',
+             # drugi premium set natpisa (08.12.2026)
+             'p-post', 'p-arch', 'p-label', 'p-neon', 'p-flag', 'p-chalk', 'p-line', 'p-ribbon',
+             'p-num', 'p-stamp', 'p-totem', 'p-card', 'p-dist', 'p-oval', 'p-text', 'p-deco')
 DOOR_ANIMS = ('none', 'pulse', 'glow', 'blink', 'dash')
 DOOR_EDGES = ('none', 'hover', 'always')
 COLOR_HEX_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -2263,6 +2268,10 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
         f['opacity'] = _num(d, 'opacity', 0.3, 1.0, 'providnost')
     if not partial or 'sub' in d:
         f['sub'] = clean_text(d.get('sub'), 40)
+    if not partial or 'flip' in d:
+        f['flip'] = 1 if d.get('flip') else 0
+    if not partial or 'num' in d:
+        f['num'] = clean_text(d.get('num'), 6)
     return f
 
 

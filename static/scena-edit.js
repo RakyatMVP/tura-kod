@@ -111,6 +111,39 @@
   var PS_DESC = { 'p-med': 'ikona + natpis', 'p-pill': 'naziv + strelica', 'p-plq': 'kao mesingana tabla', 'p-dot': 'na klik kartica' };
   var PS_PLURAL = { 'p-med': 'medaljone', 'p-pill': 'kapsule', 'p-plq': 'table', 'p-dot': 'tačke' };
   var PS_ICON = { 'p-med': 'r-vino', 'p-pill': 'r-terasa', 'p-plq': 'r-kuhinja', 'p-dot': 'r-info' };
+  // drugi premium set natpisa (08.12.2026): [ključ, naziv, opis, ikona, množina, primjer natpisa]
+  var PS2 = [['p-post', 'Putokaz', 'tabla sa šiljkom', 'r-terasa', 'putokaze', 'Terasa'],
+             ['p-arch', 'Luk', 'uska lučna tabla', 'r-vino', 'lukove', 'Vinoteka'],
+             ['p-label', 'Vinska etiketa', 'papirna etiketa', 'r-vino', 'etikete', 'Podrum'],
+             ['p-neon', 'Neon', 'svijetleća slova', 'r-bar', 'neone', 'Bar'],
+             ['p-flag', 'Zastavica na nosaču', 'visi sa zida', 'r-kafa', 'zastavice', 'Kafe'],
+             ['p-chalk', 'Tabla sa kredom', 'kao meni dana', 'r-meni', 'table sa kredom', 'Meni dana'],
+             ['p-line', 'Oznaka sa linijom', 'tačka i linija', 'r-pogled', 'oznake sa linijom', 'Pogled'],
+             ['p-ribbon', 'Medaljon sa trakom', 'svečano', 'r-proslava', 'medaljone sa trakom', 'Proslave'],
+             ['p-num', 'Tabla sa brojem', 'broj stola ili sale', 'r-vip', 'table sa brojem', 'Separe'],
+             ['p-stamp', 'Pečat', 'tekst ukrug', 'r-restoran', 'pečate', 'Restoran'],
+             ['p-totem', 'Totem', 'uska uspravna', 'r-wc', 'toteme', 'Toalet'],
+             ['p-card', 'Kartica', 'svijetla, najčitljivija', 'r-kuhinja', 'kartice', 'Kuhinja'],
+             ['p-dist', 'Kapsula sa razdaljinom', 'i koliko metara', 'r-parking', 'kapsule sa razdaljinom', 'Parking'],
+             ['p-oval', 'Ovalna plaketa', 'klasična, hotelska', 'r-recepcija', 'plakete', 'Recepcija'],
+             ['p-text', 'Samo slova', 'bez table', 'r-terasa', 'natpise samo slovima', 'Terasa'],
+             ['p-deco', 'Art-deco tabla', 'ukrasi u uglovima', 'r-muzika', 'art-deco table', 'Živa muzika']];
+  var PS_DEMO = { 'p-med': '', 'p-pill': 'Terasa', 'p-plq': 'Chef’s table', 'p-dot': '' };
+  PS2.forEach(function (r) { PS.push(r[0]); PS_NAME[r[0]] = r[1]; PS_DESC[r[0]] = r[2]; PS_ICON[r[0]] = r[3]; PS_PLURAL[r[0]] = r[4]; PS_DEMO[r[0]] = r[5]; });
+  function isNewSign(st) { return !!(IgniPano.PNEW && IgniPano.PNEW[st]); }
+  function hasDir(st) { return !!(IgniPano.FLIPS && IgniPano.FLIPS[st]); }
+  // sličice natpisa različitih veličina: smanji svaku tako da stane u svoje polje
+  function fitTiles(root) {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('.ipz-tile.fit'), function (t) {
+      var box = t.parentNode, w = t.offsetWidth, hh = t.offsetHeight;
+      if (!w || !hh || !box.clientWidth) return;
+      var k = Math.min((box.clientWidth - 6) / w, (box.clientHeight - 4) / hh, 0.9);
+      t.style.setProperty('--k', k.toFixed(3));
+    });
+  }
+  function fitTile(html) { return html.replace('<span class="ipz-tile s ', '<span class="ipz-tile s fit '); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitTiles(document); });
   var CL_STYLES = [['badge', 'Pun krug'], ['ring', 'Prsten'], ['bare', 'Samo znak']];
   var RIC_NAME = { 'r-restoran': 'Restoran', 'r-vino': 'Vino', 'r-bar': 'Bar', 'r-kafa': 'Kafa', 'r-terasa': 'Terasa', 'r-kuhinja': 'Kuhinja',
                    'r-vip': 'Privatna sala', 'r-wc': 'Toalet', 'r-recepcija': 'Recepcija', 'r-meni': 'Meni', 'r-djeca': 'Dječiji kutak',
@@ -436,7 +469,7 @@
                cls: (hsBroken(h) ? 'broken' : '') + (dHover && h.id === sel && !isMk(h) && mode === 'edit' ? ' hover' : ''),
                icon: h.icon, color: h.color, size: h.size, labelAlways: h.label_always, rot: h.rot,
                mount: h.mount, scale: h.scale, wall: h.wall, anim: h.anim, style: h.style, opacity: h.opacity,
-               opacityH: h.opacity_h, edge: h.edge, sub: h.sub, action: h.action };
+               opacityH: h.opacity_h, edge: h.edge, sub: h.sub, action: h.action, flip: h.flip, num: h.num };
     }));
     V.select(mode === 'edit' ? sel : null);
     V.setHandles(mode === 'edit' && sel && !drawing ? sel : null);
@@ -632,12 +665,20 @@
     }
     $('mkInfoRow').hidden = a !== 'info'; $('mkUrlRow').hidden = a !== 'url';
     // natpis
-    $('mkLabelT').textContent = a === 'info' ? 'Naslov (i natpis na oznaci)' : (style === 'p-pill' || style === 'p-plq' ? 'Naziv na oznaci' : 'Natpis');
+    var nw = isNewSign(style), txtIn = style === 'p-pill' || style === 'p-plq' || nw;
+    $('mkLabelT').textContent = a === 'info' ? 'Naslov (i natpis na oznaci)' : (txtIn ? 'Naziv na oznaci' : 'Natpis');
     $('mkLabel').placeholder = a === 'info' ? 'npr. Peć na drva' : (a === 'url' ? 'npr. Pogledaj video' : 'npr. Terasa');
-    $('mkSubRow').hidden = !(style === 'p-pill' || style === 'p-plq');
-    $('mkSubT').textContent = style === 'p-pill' ? 'Mali tekst iznad naziva' : 'Tekst ispod naziva';
-    $('mkSub').placeholder = style === 'p-pill' ? (a === 'scene' ? 'Dalje' : 'npr. Info') : 'npr. Otvorena kuhinja';
-    $('mkAlwaysRow').hidden = style === 'p-pill' || style === 'p-plq';
+    $('mkSubRow').hidden = !txtIn;
+    var subBelow = style === 'p-plq' || style === 'p-totem' || style === 'p-ribbon';
+    $('mkSubT').textContent = style === 'p-stamp' ? 'Drugi tekst u krugu' : (subBelow ? 'Mali tekst ispod naziva' : 'Mali tekst iznad naziva');
+    $('mkSub').placeholder = style === 'p-plq' ? 'npr. Otvorena kuhinja' : (a === 'scene' ? 'Dalje' : 'npr. Info');
+    $('mkAlwaysRow').hidden = txtIn;
+    $('mkNumRow').hidden = !(style === 'p-num' || style === 'p-dist');
+    $('mkNumT').textContent = style === 'p-dist' ? 'Razdaljina do cilja (m)' : 'Broj (stola, sale…)';
+    $('mkNum').placeholder = style === 'p-dist' ? 'npr. 12' : 'npr. 61';
+    if (document.activeElement !== $('mkNum')) $('mkNum').value = h.num || '';
+    $('mkFlipRow').hidden = fl || !hasDir(style);
+    segSet('mkFlip', h.flip ? 'l' : 'r');
     if (document.activeElement !== $('mkLabel')) $('mkLabel').value = h.label || '';
     if (document.activeElement !== $('mkSub')) $('mkSub').value = h.sub || '';
     if (document.activeElement !== $('mkInfo')) $('mkInfo').value = h.info || '';
@@ -657,10 +698,13 @@
       }).join('') + '</div></details>';
     } else {
       $('mkShapeT').textContent = 'Oblik';
+      var tileIc = RIC_NAME[h.icon] || IgniPano.ICONS[h.icon] ? h.icon : 'r-info';
       shapes = '<div class="pk-sub">Premium</div>' + PS.map(function (k) {
-        return '<button type="button" class="pk-tile s' + (style === k ? ' on' : '') + '" data-st="' + k + '" title="' + esc(PS_NAME[k]) + '">' +
-          IgniPano.premTile('sign', k, h.color, { icon: RIC_NAME[h.icon] || IgniPano.ICONS[h.icon] ? h.icon : 'r-info', label: h.label || 'Naziv', sub: k === 'p-plq' ? h.sub : undefined, action: a }) +
-          '<small>' + esc(PS_NAME[k]) + '</small></button>';
+        var t = IgniPano.premTile('sign', k, h.color, { icon: tileIc, label: h.label || (isNewSign(k) ? PS_DEMO[k] : 'Naziv'),
+          sub: k === 'p-plq' || isNewSign(k) ? h.sub : undefined, action: a, flip: h.flip, num: h.num || (k === 'p-dist' ? '12' : '') });
+        if (isNewSign(k)) t = '<span class="pk-fit">' + fitTile(t) + '</span>';
+        return '<button type="button" class="pk-tile s' + (isNewSign(k) ? ' n' : '') + (style === k ? ' on' : '') + '" data-st="' + k + '" title="' + esc(PS_NAME[k]) + '">' +
+          t + '<small>' + esc(PS_NAME[k]) + '</small></button>';
       }).join('') + '<div class="pk-sub">Klasične</div>' + CL_STYLES.map(function (c) {
         return '<button type="button" class="pk-tile cs' + (style === c[0] ? ' on' : '') + '" data-st="' + c[0] + '" title="' + c[1] + '">' +
           mkBadge(prem ? 'info' : h.icon, COLOR_NAME[h.color] ? 'orange' : h.color, c[0]) + '<small>' + c[1] + '</small></button>';
@@ -668,6 +712,7 @@
     }
     $('mkShapes').innerHTML = shapes;
     $('mkShapes').classList.toggle('floor', fl);
+    fitTiles($('mkShapes'));
     // ikona (samo natpisi / ikone)
     $('mkIconRow').hidden = fl || style === 'p-dot';
     if (!fl && style !== 'p-dot') {
@@ -745,6 +790,13 @@
   });
   $('mkAnimP').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'), h = curMk(); if (b && h) saveDoor(h, { anim: b.getAttribute('data-v') }); });
   $('mkSub').addEventListener('change', function () { var h = curMk(); if (h) saveDoor(h, { sub: this.value.trim() }, 'Sačuvano.'); });
+  $('mkNum').addEventListener('change', function () { var h = curMk(); if (h) saveDoor(h, { num: this.value.trim() }, 'Sačuvano.'); });
+  $('mkNum').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+  $('mkFlip').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'), h = curMk(); if (!b || !h) return;
+    var f = b.getAttribute('data-v') === 'l';
+    if (!!h.flip !== f) saveDoor(h, { flip: f ? 1 : 0 }, f ? 'Natpis je okrenut — strelica pokazuje lijevo.' : 'Strelica pokazuje desno.');
+  });
   $('mkSub').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('mkMount').addEventListener('click', function (e) {
     var b = e.target.closest('[data-v]'), h = curMk(); if (!b || !h) return;
@@ -822,7 +874,7 @@
     var h = curMk(); if (!h) return;
     var c = h.points[0], w = V.panoToWorld(c[0], c[1]), p = V.worldToPano(w.yaw + 12, w.pitch);
     var body = { kind: h.kind, points: [[p.lon, p.lat]] };
-    ['icon', 'label', 'sub', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv']
+    ['icon', 'label', 'sub', 'target_id', 'arrive', 'action', 'color', 'size', 'url', 'info', 'label_always', 'rot', 'mount', 'scale', 'wall', 'anim', 'style', 'opacity', 'gsv', 'flip', 'num']
       .forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
     api('POST', '/scenes/' + cur.id + '/hotspots', body).then(function (r) {
       if (!r.ok) return toast(r.error, 'err');
@@ -873,12 +925,14 @@
       return '<button type="button" class="pk-tile f" data-ic="s:' + k + '" title="' + esc(PF_NAME[k]) + '">' + IgniPano.premTile('floor', k, c) +
         '<small>' + esc(PF_NAME[k]) + '</small></button>';
     }).join('');
-    var demo = { 'p-med': '', 'p-pill': 'Terasa', 'p-plq': 'Chef’s table', 'p-dot': '' };
     $('pkSigns').innerHTML = PS.map(function (k) {
+      var t = IgniPano.premTile('sign', k, c, { icon: PS_ICON[k], label: PS_DEMO[k], sub: k === 'p-plq' ? 'Otvorena kuhinja' : undefined, action: 'scene',
+                                                num: k === 'p-num' ? '61' : (k === 'p-dist' ? '12' : '') });
       return '<button type="button" class="pk-tile s" data-ic="z:' + k + '" title="' + esc(PS_NAME[k]) + '">' +
-        '<span class="pk-demo">' + IgniPano.premTile('sign', k, c, { icon: PS_ICON[k], label: demo[k], sub: k === 'p-plq' ? 'Otvorena kuhinja' : undefined, action: 'scene' }) + '</span>' +
+        '<span class="pk-demo">' + (isNewSign(k) ? fitTile(t) : t) + '</span>' +
         '<small><b>' + esc(PS_NAME[k]) + '</b>' + esc(PS_DESC[k]) + '</small></button>';
     }).join('');
+    fitTiles($('pkSigns'));
   }
   $('pkColors').addEventListener('click', function (e) {
     var b = e.target.closest('[data-c]'); if (!b) return;
@@ -951,7 +1005,8 @@
       var mount = mkMount(h), pitch = mount === 'floor' ? -28 : -4;
       var p = V.worldToPano(yawBack, pitch);
       var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
-      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
+      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
+      if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip ? 0 : 1;          // nazad = na drugu stranu
       api('POST', '/scenes/' + t.id + '/hotspots', body).then(function (r) {
         if (!r.ok) return toast(r.error, 'err');
         T.hotspots.push(r.hotspot); sel = r.hotspot.id; applyPo(r); renderDoors(); refreshHotspots();

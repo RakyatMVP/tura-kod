@@ -1621,7 +1621,9 @@
       var eff = EFFECTS.indexOf(effect) >= 0 ? effect : 'walk';
       var w = panoToWorld(pt.lon, pt.lat), v = getView();
       var dyaw = wrapLon(w.yaw - v.yaw), dir = dyaw >= 0 ? 1 : -1;
-      var pitch = Math.max(-20, Math.min(20, w.pitch)) * 0.6, pre;
+      // pogled se okreće ka znaku samo lijevo-desno, a po visini se vrati u ravan pogled naprijed
+      // (08.12.2026: ranije se spuštao ka strelici na podu, pa je prelaz izgledao kao pad u pod)
+      var pitch = 0, pre;
       if (eff === 'none') pre = Promise.resolve();
       else if (eff === 'walk') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(32, v.fov * 0.6) }, 560);
       else if (eff === 'fly') pre = animateTo({ yaw: w.yaw, pitch: pitch, fov: Math.max(40, v.fov * 0.85) }, 380);

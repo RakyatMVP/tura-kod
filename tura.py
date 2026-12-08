@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208g'          # cache-buster za css/js
+ASSET_VER = '20261208h'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -332,7 +332,8 @@ EXTRA_COLUMNS = [
 
 
 def connect():
-    con = sqlite3.connect(DB_PATH, timeout=15)
+    # timeout: koliko dugo se čeka ako baza trenutno upisuje (ranije 15 s)
+    con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     return con
 
@@ -341,6 +342,12 @@ def init_db():
     os.makedirs(TOURS_DIR, exist_ok=True)
     con = connect()
     try:
+        # WAL (08.12.2026): čitanje i upis više ne čekaju jedno na drugo — „database is locked“ se javljao dok
+        # pozadinski poslovi (pločice, Google) i panel rade u isto vrijeme. Pored tura.db stoje tura.db-wal i tura.db-shm.
+        try:
+            con.execute('PRAGMA journal_mode=WAL')
+        except sqlite3.DatabaseError:
+            app.logger.warning('WAL nije uključen (baza zauzeta?) — radi i bez njega.')
         con.executescript(SCHEMA)
         for table, col, decl in EXTRA_COLUMNS:
             cols = [r['name'] for r in con.execute('PRAGMA table_info(%s)' % table)]

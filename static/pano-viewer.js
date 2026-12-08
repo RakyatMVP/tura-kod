@@ -487,6 +487,11 @@
     return '<span class="ar" style="width:' + px + 'px;height:' + px + 'px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:100%;height:100%">' +
       '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
   }
+  // strelica koja pokazuje NAZAD — ka mjestu na koje se natpis odnosi (tačka kod linije, zid kod zastavice)
+  function arBack(px) {
+    return '<span class="ar bk" style="width:' + px + 'px;height:' + px + 'px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:100%;height:100%">' +
+      '<path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+  }
   function premSign2(style, icon, label, sub, action, o) {
     o = o || {};
     action = action || 'scene';
@@ -516,7 +521,8 @@
         h = '<div class="bp">' + tx + ar(24) + '</div>'; break;
       case 'p-flag':
         h = '<span class="mt"></span><span class="rod"></span><span class="chn" style="left:30px"></span><span class="chn" style="right:22px"></span>' +
-          '<div class="pi gl rimx"><span class="nf ico">' + sic(icon, 'var(--icn)', 1.6, 22) + '</span>' + tx + ar(18) + '</div>'; break;
+          // strelica pokazuje ka zidu sa kog zastavica visi (tamo je ulaz) — 08.12.2026
+          '<div class="pi gl rimx">' + (go ? arBack(18) : '') + '<span class="nf ico">' + sic(icon, 'var(--icn)', 1.6, 22) + '</span>' + tx + '</div>'; break;
       case 'p-chalk':
         h = '<svg class="hk" viewBox="0 0 70 22" aria-hidden="true" style="width:70px;height:22px"><path d="M6 21L35 3L64 21" fill="none" stroke="#8a6a46" stroke-width="1.4"/><circle cx="35" cy="3" r="2.6" fill="#c9a36a"/></svg>' +
           '<div class="fr"><div class="bd"><span class="nf tx">' + (em ? '<em>' + em + '</em>' : '') + '<b>' + lab + '</b>' +
@@ -526,8 +532,7 @@
       case 'p-line':
         h = '<span class="dt"></span><svg class="ln" viewBox="0 0 64 40" aria-hidden="true" style="width:64px;height:40px"><path d="M0 38H26L50 6H64" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>' +
           // strelica pokazuje nazad, ka svijetlećoj tački (08.12.2026 — Nikola: „treba da pokazuje u pravcu tačke“)
-          '<div class="bx gl">' + (go ? '<span class="ar bk" style="width:18px;height:18px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:100%;height:100%">' +
-          '<path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' : '') + tx + '</div>'; break;
+          '<div class="bx gl">' + (go ? arBack(18) : '') + tx + '</div>'; break;
       case 'p-ribbon':
         h = '<div class="md gl rimx"><span class="nf">' + sic(icon, 'var(--icn)', 1.5, 36) + '</span></div>' +
           '<div class="rbw"><div class="rb"><span class="nf"><b>' + lab + '</b></span>' + ar(16) + '</div></div>' + (em ? '<span class="nf"><em>' + em + '</em></span>' : ''); break;
@@ -660,12 +665,12 @@
     '.ipz-neon b{font-style:italic;font-size:33px;font-weight:600}',
     '.ipz-neon .ar{color:color-mix(in srgb,var(--glow) 30%,#fff);filter:drop-shadow(0 0 3px var(--glow)) drop-shadow(0 0 9px var(--glow))}',
     '@keyframes ipzFl{0%,90%,100%{opacity:1}91%{opacity:.72}92.5%{opacity:1}94%{opacity:.8}95%{opacity:1}}',
-    '.ipz-flag{padding:10px 8px 0 10px}',
+    '.ipz-flag{padding:10px 12px 0 10px}',
     '.ipz-flag .mt{position:absolute;left:0;top:0;width:9px;height:32px;border-radius:3px;background:var(--rim);box-shadow:0 4px 8px rgba(0,0,0,.4)}',
     '.ipz-flag .rod{position:absolute;left:8px;right:4px;top:12px;height:4px;border-radius:2px;background:var(--rim)}',
     '.ipz-flag .rod::after{content:"";position:absolute;right:-4px;top:-3.5px;width:11px;height:11px;border-radius:50%;background:var(--rim)}',
     '.ipz-flag .chn{position:absolute;top:16px;width:1.5px;height:18px;background:var(--c)}',
-    '.ipz-flag .pi{position:relative;margin-top:24px;display:flex;align-items:center;gap:11px;padding:10px 16px 10px 10px;border-radius:10px;box-shadow:0 14px 28px rgba(0,0,0,.45)}',
+    '.ipz-flag .pi{position:relative;margin-top:24px;display:flex;align-items:center;gap:11px;padding:10px 18px 10px 12px;border-radius:10px;box-shadow:0 14px 28px rgba(0,0,0,.45)}',
     '.ipz-flag .ico{width:38px;height:38px;border-radius:8px;display:grid;place-items:center;border:1px solid var(--c)}',
     '.ipz-chalk .hk{margin:0 auto -2px}',
     '.ipz-chalk .fr{padding:8px;border-radius:6px;background:linear-gradient(135deg,#7a5534,#4a3020 40%,#6b4a2e 70%,#3b2716);box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.12)}',
@@ -680,7 +685,8 @@
     '.ipz-line .dt::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1.5px solid var(--c);animation:ipzRg 2.8s cubic-bezier(.2,.7,.3,1) infinite;animation-delay:-1.2s}',
     '@keyframes ipzRg{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(2)}}',
     '.ipz-line .ln{flex:none;margin-top:-2px;color:var(--c)}',
-    '.ipz-line .ar.bk{color:var(--icn);animation-name:ipzNudgeL}',
+    '.ipz-s .ar.bk{animation-name:ipzNudgeL}',
+    '.ipz-line .ar.bk,.ipz-flag .ar.bk{color:var(--icn)}',
     '@keyframes ipzNudgeL{0%,100%{transform:translateX(0)}50%{transform:translateX(-4px)}}',
     '.ipz-line .bx{position:relative;display:flex;align-items:center;gap:12px;margin-top:-14px;padding:9px 16px 9px 14px;border-left:2px solid var(--c);border-radius:0 10px 10px 0;box-shadow:0 12px 26px rgba(0,0,0,.4)}',
     '.ipz-ribbon{display:inline-flex;flex-direction:column;align-items:center;padding:0 22px}',

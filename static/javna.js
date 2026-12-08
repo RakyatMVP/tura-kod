@@ -264,7 +264,7 @@
   // (pogled 2 ako postoji, inače početni). Otvaranje na početnom pogledu: ako postoji pogled 2, kamera krene na njega.
   // Kad posjetilac pomjeri sliku, ostaje gdje je ostavio; posle 5 s mirovanja kamera se vrati na završni pogled.
   // Brzina po turi (T.turn): off | slow | mid | fast. U editoru ovoga nema — samo u javnoj turi.
-  var TURN_SPEED = { slow: [28, 1900], mid: [48, 1300], fast: [85, 800] };   // [stepeni u sekundi, najkraće ms]
+  var TURN_SPEED = { slow: [14, 3800, 13000], mid: [24, 2600, 8000], fast: [42, 1600, 5000] };   // [°/s, najkraće ms, najduže ms] — 08.12.2026: sve duplo sporije   // [stepeni u sekundi, najkraće ms]
   // blago ubrzanje na početku i usporavanje na kraju (bez trzaja) — „smootherstep“; ko je u sistemu tražio manje pokreta → kratko
   var SMOOTH = function (t) { return t * t * t * (t * (t * 6 - 15) + 10); };
   var REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -278,7 +278,7 @@
     var deg = Math.max(Math.abs(IgniPano.wrap(v.yaw - c.yaw)), Math.abs(v.pitch - c.pitch), Math.abs(v.fov - c.fov) * 0.6);
     if (deg < 1.5) return;
     var sp = TURN_SPEED[T.turn] || TURN_SPEED.mid;
-    V.animateTo(v, REDUCED ? 300 : Math.min(5500, Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
+    V.animateTo(v, REDUCED ? 300 : Math.min(sp[2], Math.max(sp[1], deg / sp[0] * 1000)), SMOOTH);
   }
   function guide(s, mode) {
     clearTimeout(gTimer); clearTimeout(idleTimer);

@@ -77,7 +77,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261208b'          # cache-buster za css/js
+ASSET_VER = '20261208c'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -325,7 +325,8 @@ EXTRA_COLUMNS = [
     ('scenes', 'plan_auto', 'TEXT'),             # automatski smjer: JSON {n: broj strelica, spread: najveće odstupanje °}
     ('hotspots', 'sub', 'TEXT'),                 # premium natpis: podnaslov (kapsula: „Dalje“, tabla: opis ispod naziva)
     ('hotspots', 'flip', 'INTEGER'),             # premium natpis okrenut u ogledalo (strelica lijevo); tekst ostaje čitljiv
-    ('hotspots', 'num', 'TEXT'),                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
+    ('hotspots', 'num', 'TEXT'),
+    ('scenes', 'mr', 'TEXT'),                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
 
 
@@ -987,6 +988,197 @@ def full_json(s, base):
     return m
 
 
+# ─────────────────────────── PLOČICE PO NIVOIMA (brzo učitavanje, 08.12.2026) ───────────────────────────
+# Panorama se iseče na pločice 512 px u više nivoa (2048, 4096, 8192 … do pune širine originala) + mala slika
+# 1024 px (p.jpg). Prikazivač prvo učita malu sliku, pa samo pločice dijela koji se gleda — u oštrini koju
+# ekran traži. Fajlovi:  <panorama>/mr/p.jpg  i  <panorama>/mr/<nivo 1..N>/<red>_<kolona>.jpg  (514 px, 1 px preklopa).
+# Prave se u pozadini (jedan po jedan), posle uploada sami, a za postojeće ture dugmetom „Pločice“ u editoru.
+MR_TILE = 512
+MR_PAD = 1
+MR_PREVIEW = 1024
+MR_MAX = 16384
+MR_VER = 1
+
+
+def mr_levels(w):
+    """Širine nivoa: 2048, 4096, 8192 … i na kraju puna širina (zaokružena na 1024, najviše 16384)."""
+    top = min(MR_MAX, max(2048, int(round(w / 1024.0)) * 1024))
+    lv, x = [], 2048
+    while x < top:
+        lv.append(x)
+        x *= 2
+    lv.append(top)
+    return lv
+
+
+def make_mr(src, out_dir):
+    """Napravi mr/ (nivoe pločica) od originala. Stari mr/ se zamijeni tek kad je novi potpun."""
+    tmp, final = os.path.join(out_dir, 'mr.tmp'), os.path.join(out_dir, 'mr')
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    try:
+        with Image.open(src) as im:
+            levels = mr_levels(im.size[0])
+            top = levels[-1]
+            if im.format == 'JPEG':
+                im.draft('RGB', (top, top // 2))
+            im = im.convert('RGB')
+            cur = im.resize((top, top // 2), Image.LANCZOS) if im.size != (top, top // 2) else im.copy()
+            del im
+        T, P = MR_TILE, MR_PAD
+        for i in range(len(levels) - 1, -1, -1):
+            W = levels[i]
+            if cur.size[0] != W:
+                cur = cur.resize((W, W // 2), Image.LANCZOS)
+            d = os.path.join(tmp, str(i + 1))
+            os.makedirs(d)
+            cols, rows = W // T, (W // 2) // T
+            for r in range(rows):
+                for c in range(cols):
+                    t = _crop_wrap(cur, c * T - P, r * T - P, (c + 1) * T + P, (r + 1) * T + P)
+                    t.save(os.path.join(d, '%d_%d.jpg' % (r, c)), 'JPEG', quality=84)
+        cur.resize((MR_PREVIEW, MR_PREVIEW // 2), Image.LANCZOS).save(os.path.join(tmp, 'p.jpg'), 'JPEG', quality=80)
+        shutil.rmtree(final, ignore_errors=True)
+        os.replace(tmp, final)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return {'v': MR_VER, 'tile': MR_TILE, 'pad': MR_PAD, 'levels': levels, 'at': int(time.time())}
+
+
+def _long_cache(resp):
+    resp.cache_control.public = True
+    resp.cache_control.max_age = 31536000
+    return resp
+
+
+def mr_json(s, base):
+    """Opis pločica za prikazivač (base = URL foldera panorame sa '/' na kraju) ili None."""
+    m = _jload(s['mr']) if s['mr'] else None
+    if not m or m.get('v') != MR_VER:
+        return None
+    return {'base': base + 'mr/', 'levels': m['levels'], 'tile': m['tile'], 'pad': m['pad'], 'at': m.get('at', 0)}
+
+
+# red poslova (u memoriji; jedan radnik — da server ne uspori)
+MR_Q = []
+MR_STATE = {}                     # scene_id → 'queued' | 'working' | 'error'
+MR_ERR = {}                       # scene_id → poruka greške
+MR_LOCK = threading.Lock()
+MR_WORKER = [None]
+
+
+def mr_enqueue(sids):
+    with MR_LOCK:
+        for sid in sids:
+            if MR_STATE.get(sid) in ('queued', 'working'):
+                continue
+            MR_Q.append(sid)
+            MR_STATE[sid] = 'queued'
+            MR_ERR.pop(sid, None)
+        w = MR_WORKER[0]
+        if MR_Q and (w is None or not w.is_alive()):
+            MR_WORKER[0] = threading.Thread(target=mr_worker, daemon=True)
+            MR_WORKER[0].start()
+
+
+def mr_worker():
+    try:                                            # ovaj posao ima manju prednost od ostatka servera
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+    except Exception:
+        pass
+    while True:
+        with MR_LOCK:
+            if not MR_Q:
+                MR_WORKER[0] = None
+                return
+            sid = MR_Q.pop(0)
+            MR_STATE[sid] = 'working'
+        con = None
+        try:
+            con = connect()
+            s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
+            if not s:
+                with MR_LOCK:
+                    MR_STATE.pop(sid, None)
+                continue
+            d = os.path.join(tour_dir(s['tour_id']), s['dir'])
+            src = os.path.join(d, s['orig_file']) if s['orig_file'] else None
+            if not src or not os.path.isfile(src):
+                src = os.path.join(d, 'web.jpg')      # nema originala → bar od web verzije
+            if not os.path.isfile(src):
+                raise IOError('nema slike panorame')
+            m = make_mr(src, d)
+            con.execute('UPDATE scenes SET mr = ? WHERE id = ?', (json.dumps(m), sid))
+            con.commit()
+            with MR_LOCK:
+                MR_STATE.pop(sid, None)
+        except Exception as e:
+            app.logger.exception('pločice (mr) za panoramu %s', sid)
+            with MR_LOCK:
+                MR_STATE[sid] = 'error'
+                MR_ERR[sid] = '%s' % (e,) or type(e).__name__
+        finally:
+            if con is not None:
+                con.close()
+
+
+def _mr_status(tid):
+    con = db()
+    rows = con.execute('SELECT s.id, s.name, s.mr, s.width, f.name AS floor FROM scenes s LEFT JOIN floors f ON f.id = s.floor_id '
+                       'WHERE s.tour_id = ? ORDER BY f.sort, f.id, s.sort, s.id', (tid,)).fetchall()
+    out, done, busy = [], 0, 0
+    with MR_LOCK:
+        order = {sid: i for i, sid in enumerate(MR_Q)}
+        for r in rows:
+            st = MR_STATE.get(r['id'])
+            m = _jload(r['mr']) if r['mr'] else None
+            ok = bool(m and m.get('v') == MR_VER)
+            if st in ('queued', 'working'):
+                busy += 1
+            elif ok:
+                done += 1
+            out.append({'id': r['id'], 'name': r['name'], 'floor': r['floor'], 'has': ok,
+                        'state': st or ('done' if ok else 'none'), 'err': MR_ERR.get(r['id']) if st == 'error' else None,
+                        'levels': len(m['levels']) if ok else 0, 'top': m['levels'][-1] if ok else None,
+                        'pos': order.get(r['id'])})
+    return {'ok': True, 'scenes': out, 'done': done, 'total': len(rows), 'busy': busy}
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/tiles', methods=['GET'])
+@api_login_required
+def api_tiles_get(tid):
+    if not get_tour(tid):
+        return err('Tura ne postoji.', 404)
+    return jsonify(_mr_status(tid))
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/tiles', methods=['POST'])
+@api_login_required
+def api_tiles_make(tid):
+    t = get_tour(tid)
+    if not t:
+        return err('Tura ne postoji.', 404)
+    d = request.get_json(silent=True) or {}
+    redo = bool(d.get('redo'))
+    only = d.get('scene_id')
+    rows = db().execute('SELECT id, mr FROM scenes WHERE tour_id = ? ORDER BY sort, id', (tid,)).fetchall()
+    todo = []
+    for r in rows:
+        if only is not None and r['id'] != only:
+            continue
+        m = _jload(r['mr']) if r['mr'] else None
+        if redo or only is not None or not (m and m.get('v') == MR_VER):
+            todo.append(r['id'])
+    if todo:
+        mr_enqueue(todo)
+        audit('tiles', 'Pokrenuo pravljenje pločica (brzo učitavanje) za %d panorama — tura „%s“' % (len(todo), t['name']))
+        db().commit()
+    st = _mr_status(tid)
+    st['queued'] = len(todo)
+    return jsonify(st)
+
+
 def _pdf_page_size_72(src):
     """Veličina prve strane PDF-a u pikselima pri 72 DPI (= tačke)."""
     try:
@@ -1333,6 +1525,7 @@ def scene_json(s):
         'tilt': s['tilt'] or 0, 'roll': s['roll'] or 0, 'plan_offset': s['plan_offset'],
         'plan_src': plan_src(s), 'plan_auto': _jload(s['plan_auto']),
         'full': full_json(s, '%s/media/%s' % (PREFIX, base)),
+        'mr': mr_json(s, '%s/media/%s' % (PREFIX, base)),
     }
 
 
@@ -2002,6 +2195,7 @@ def api_scene_upload(fid):
     touch_tour(tid)
     con.commit()
     s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
+    mr_enqueue([sid])                                  # pločice za brzo učitavanje — prave se same u pozadini
     return jsonify(ok=True, scene=scene_json(s), start_scene_id=get_tour(tid)['start_scene_id'])
 
 
@@ -3216,7 +3410,7 @@ def api_gsv_remove(tid):
 
 
 # ─────────────────────────── JAVNA TURA (bez prijave) ───────────────────────────
-PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|full_\d_\d)\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
+PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|full_\d_\d|mr/p|mr/\d{1,2}/\d{1,3}_\d{1,3})\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
 BOT_RE = re.compile(r'bot|spider|crawl|slurp|curl|wget|python|httpclient|headless|preview|facebookexternalhit|whatsapp', re.I)
 
 
@@ -3300,6 +3494,7 @@ def public_data(code):
             'tilt': s['tilt'], 'roll': s['roll'], 'plan_offset': s['plan_offset'],
             'mob': base + d + '/mob.jpg', 'web': base + d + '/web.jpg', 'thumb': base + d + '/thumb.jpg',
             'full': ({k: v for k, v in s['full'].items() if k != 'urls'} if s['full'] else None),
+            'mr': (dict(s['mr'], base=base + d + '/mr/') if s['mr'] else None),
         })
         if s['full']:
             pub_scenes[-1]['full']['urls'] = [base + d + '/' + u.split('/')[-1] for u in s['full']['urls']]
@@ -3337,6 +3532,8 @@ def public_media(code, rel):
             abort(404)
     elif not db().execute('SELECT 1 FROM scenes WHERE tour_id = ? AND dir = ?', (t['id'], rel.split('/')[0])).fetchone():
         abort(404)
+    if '/mr/' in rel:                                  # pločice: URL ima ?v=…, pa se smiju dugo keširati
+        return _long_cache(send_from_directory(tour_dir(t['id']), rel))
     return send_from_directory(tour_dir(t['id']), rel)
 
 
@@ -3507,6 +3704,8 @@ def media(tid, rel):
         abort(404)
     if rel.startswith('.') or '/.' in rel or rel.endswith('.db'):
         abort(404)
+    if '/mr/' in rel:
+        return _long_cache(send_from_directory(tour_dir(tid), rel))
     return send_from_directory(tour_dir(tid), rel)
 
 

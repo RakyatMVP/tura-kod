@@ -965,6 +965,40 @@
     '}'
   ].join('\n');
 
+  // pločice po nivoima: svaka pločica je dio sfere (mreža 16×16), uRect = lon0, lon1, lat0 (gore), lat1 (dolje) u radijanima
+  var VS2 = [
+    'attribute vec2 aG; uniform vec4 uRect; uniform vec4 uUV; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;',
+    'uniform float uTx; uniform float uTy; uniform mat3 uRt; varying vec2 vT;',
+    'void main(){',
+    '  float lon = mix(uRect.x, uRect.y, aG.x), lat = mix(uRect.z, uRect.w, aG.y), c = cos(lat);',
+    '  vec3 w = vec3(sin(lon) * c, sin(lat), -cos(lon) * c) * uRt;',     /* slika → prostor (ispravka horizonta) */
+    '  float cz = dot(w, uF);',
+    '  gl_Position = vec4(dot(w, uR) / uTx, dot(w, uU) / uTy, cz - 0.02, cz);',
+    '  vT = vec2(mix(uUV.x, uUV.z, aG.x), mix(uUV.y, uUV.w, aG.y));',
+    '}'
+  ].join('\n');
+  var FS2 = 'precision mediump float; uniform sampler2D uS; varying vec2 vT; void main(){ gl_FragColor = texture2D(uS, vT); }';
+  // geometrija pločica (sredina i „poluprečnik“ svake pločice na sferi) — ista za sve panorame iste širine
+  var GEO = {};
+  function mrGeo(cols, rows) {
+    var key = cols + 'x' + rows;
+    if (GEO[key]) return GEO[key];
+    var n = cols * rows, g = { cols: cols, rows: rows, n: n, c: [], rad: [] };
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      var lon0 = -180 + c * 360 / cols, lon1 = lon0 + 360 / cols, lat0 = 90 - r * 180 / rows, lat1 = lat0 - 180 / rows;
+      var cen = norm(dirOf((lon0 + lon1) / 2, (lat0 + lat1) / 2)), mx = 0;
+      for (var i = 0; i <= 4; i++) {
+        var fl = lon0 + (lon1 - lon0) * i / 4, fa = lat0 + (lat1 - lat0) * i / 4;
+        [[fl, lat0], [fl, lat1], [lon0, fa], [lon1, fa]].forEach(function (q) {
+          mx = Math.max(mx, Math.acos(clamp(dot(cen, dirOf(q[0], q[1])), -1, 1)));
+        });
+      }
+      // sredina geografskog pravougaonika nije uvijek u sredini na sferi (blizu polova) — malo rezerve
+      g.c.push(cen); g.rad.push(mx * 1.05);
+    }
+    return (GEO[key] = g);
+  }
+
   function create(el, opts) {
     opts = opts || {};
     injectCss();
@@ -1018,6 +1052,159 @@
       for (var ti = 0; ti < 8; ti++) gl.uniform1i(loc['uT' + ti], ti + 1);
       gl.uniform1f(loc.uTiled, 0);
     }
+
+    // ═════════ PLOČICE PO NIVOIMA (08.12.2026) — učita se samo ono što se vidi, u oštrini koju ekran traži ═════════
+    var prog2 = null, loc2 = {}, gridBuf = null, gridIdx = null, gridCnt = 0, GRIDN = 16;
+    if (gl) {
+      prog2 = gl.createProgram();
+      gl.attachShader(prog2, sh(gl.VERTEX_SHADER, VS2)); gl.attachShader(prog2, sh(gl.FRAGMENT_SHADER, FS2));
+      gl.linkProgram(prog2);
+      ['uRect', 'uUV', 'uF', 'uR', 'uU', 'uTx', 'uTy', 'uRt', 'uS'].forEach(function (n) { loc2[n] = gl.getUniformLocation(prog2, n); });
+      loc2.aG = gl.getAttribLocation(prog2, 'aG');
+      var gv = [], gi = [];
+      for (var gy = 0; gy <= GRIDN; gy++) for (var gx = 0; gx <= GRIDN; gx++) gv.push(gx / GRIDN, gy / GRIDN);
+      for (gy = 0; gy < GRIDN; gy++) for (gx = 0; gx < GRIDN; gx++) {
+        var q0 = gy * (GRIDN + 1) + gx;
+        gi.push(q0, q0 + 1, q0 + GRIDN + 1, q0 + 1, q0 + GRIDN + 2, q0 + GRIDN + 1);
+      }
+      gridBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gv), gl.STATIC_DRAW);
+      gridIdx = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gridIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(gi), gl.STATIC_DRAW);
+      gridCnt = gi.length;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    }
+    var MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+    function newMR(mr) {
+      return { base: mr.base, at: mr.at || 0, tile: mr.tile || 512, pad: mr.pad || 0, levels: mr.levels.slice(),
+               lv: mr.levels.map(function (w) { return { w: w, t: {} }; }), prev: null, inflight: 0, ntex: 0, frame: 0,
+               max: MOBILE ? 72 : 160, wait: null, dead: false };
+    }
+    function mrFree(M) {
+      if (!M || !gl) return;
+      M.dead = true;
+      if (M.prev) gl.deleteTexture(M.prev);
+      M.lv.forEach(function (L) { for (var k in L.t) if (L.t[k].tex) gl.deleteTexture(L.t[k].tex); });
+      M.prev = null; M.lv = []; M.ntex = 0;
+    }
+    function mrUrl(M, li, r, c) { return M.base + (li + 1) + '/' + r + '_' + c + '.jpg?v=' + M.at; }
+    // nivo koji ekran traži (px po radijanu u sredini pogleda)
+    function mrTarget(levels, tx) {
+      var need = S.W * S.dpr / 2 / tx * 0.8;
+      for (var i = 0; i < levels.length; i++) if (levels[i] / (2 * Math.PI) >= need) return i;
+      return levels.length - 1;
+    }
+    // vidljive pločice nivoa: [{r, c, a (ugao od sredine pogleda)}]
+    function mrVisible(geo, R, C, hd) {
+      var out = [];
+      for (var i = 0; i < geo.n; i++) {
+        var c3 = geo.c[i], w = mv(R, c3), a = Math.acos(clamp(dot(w, C.f), -1, 1));
+        if (a < geo.rad[i] + hd + 0.03) out.push({ r: Math.floor(i / geo.cols), c: i % geo.cols, a: a });
+      }
+      return out;
+    }
+    function drawRect(r, c, cols, rows, uv) {
+      var lon0 = -Math.PI + c * 2 * Math.PI / cols, lat0 = Math.PI / 2 - r * Math.PI / rows;
+      gl.uniform4f(loc2.uRect, lon0, lon0 + 2 * Math.PI / cols, lat0, lat0 - Math.PI / rows);
+      gl.uniform4f(loc2.uUV, uv[0], uv[1], uv[2], uv[3]);
+      gl.drawElements(gl.TRIANGLES, gridCnt, gl.UNSIGNED_SHORT, 0);
+    }
+    function drawMR(C) {
+      var M = S.mr;
+      gl.useProgram(prog2);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gridIdx);
+      if (aP !== loc2.aG) gl.disableVertexAttribArray(aP);
+      gl.enableVertexAttribArray(loc2.aG);
+      gl.vertexAttribPointer(loc2.aG, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform3fv(loc2.uF, C.f); gl.uniform3fv(loc2.uR, C.r); gl.uniform3fv(loc2.uU, C.u);
+      gl.uniform1f(loc2.uTx, C.tx); gl.uniform1f(loc2.uTy, C.ty);
+      gl.uniformMatrix3fv(loc2.uRt, false, S.R);
+      gl.uniform1i(loc2.uS, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.clearColor(0.043, 0.051, 0.063, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      var hd = Math.atan(Math.sqrt(C.tx * C.tx + C.ty * C.ty));
+      M.frame++;
+      // 1) mala slika (cijela panorama) — uvijek ispod
+      var gp = mrGeo(8, 4);
+      gl.bindTexture(gl.TEXTURE_2D, M.prev);
+      mrVisible(gp, S.R, C, hd).forEach(function (v) { drawRect(v.r, v.c, 8, 4, [v.c / 8, v.r / 4, (v.c + 1) / 8, (v.r + 1) / 4]); });
+      // 2) pločice od mutnijih ka oštrijim (oštrije se crtaju preko)
+      var tgt = mrTarget(M.levels, C.tx), want = [], missing = 0, T = M.tile, P = M.pad, p = P / (T + 2 * P), uv = [p, p, 1 - p, 1 - p];
+      for (var li = 0; li <= tgt; li++) {
+        var L = M.lv[li], cols = L.w / T, rows = cols / 2, vis = mrVisible(mrGeo(cols, rows), S.R, C, hd);
+        for (var k = 0; k < vis.length; k++) {
+          var v = vis[k], key = v.r * cols + v.c, t = L.t[key];
+          if (t && t.tex) { gl.bindTexture(gl.TEXTURE_2D, t.tex); drawRect(v.r, v.c, cols, rows, uv); t.used = M.frame; }
+          else if (li === tgt) { missing++; if (!t || (t.state === 'err' && performance.now() > t.retry)) want.push({ li: li, r: v.r, c: v.c, key: key, a: v.a }); }
+        }
+      }
+      mrRequest(M, want);
+      if (M.wait && !missing) { var res = M.wait; M.wait = null; res(); }
+    }
+    function mrRequest(M, want) {
+      want.sort(function (a, b) { return a.a - b.a; });
+      for (var i = 0; i < want.length && M.inflight < 6; i++) (function (w) {
+        var L = M.lv[w.li], t = L.t[w.key] = { state: 'load', used: M.frame }, img = new Image();
+        M.inflight++;
+        img.onload = function () {
+          M.inflight--;
+          if (M.dead) return;
+          gl.activeTexture(gl.TEXTURE0);
+          t.tex = texFrom(img, gl.CLAMP_TO_EDGE); t.state = 'ok'; M.ntex++;
+          if (M.ntex > M.max) mrEvict(M);
+          request();
+        };
+        img.onerror = function () { M.inflight--; t.state = 'err'; t.retry = performance.now() + 4000; if (!M.dead) request(); };
+        img.src = mrUrl(M, w.li, w.r, w.c);
+      })(want[i]);
+    }
+    function mrEvict(M) {                     // izbaci pločice koje se najduže nisu vidjele (memorija telefona)
+      var all = [];
+      M.lv.forEach(function (L, li) { for (var k in L.t) if (L.t[k].tex && li > 0 && L.t[k].used < M.frame) all.push([L, k]); });
+      all.sort(function (a, b) { return a[0].t[a[1]].used - b[0].t[b[1]].used; });
+      for (var i = 0; i < all.length && M.ntex > M.max * 0.8; i++) {
+        gl.deleteTexture(all[i][0].t[all[i][1]].tex); delete all[i][0].t[all[i][1]]; M.ntex--;
+      }
+    }
+    // učitavanje panorame sa pločicama: prvo mala slika, pa (do ~0,9 s) oštre pločice za početni pogled
+    function loadMR(urls, o, seq, t0) {
+      var M = newMR(urls.mr);
+      return loadImage(M.base + 'p.jpg?v=' + M.at).then(function (img) {
+        if (seq !== S.loadSeq) { M.dead = true; return; }
+        clearTimeout(t0); loader.classList.remove('on');
+        if (o.correction) setCorrection(o.correction);
+        if (o.view) setView(o.view);
+        gl.activeTexture(gl.TEXTURE0);
+        M.prev = texFrom(img, gl.CLAMP_TO_EDGE);
+        var old = S.mr; S.mr = M; mrFree(old);
+        if (S.tex) { gl.deleteTexture(S.tex); S.tex = null; }
+        S.texW = 0; S.loaded = true;
+        emit('load', { quality: 'low' });
+        request();
+        return new Promise(function (resolve) {
+          M.wait = function () { emit('load', { quality: 'high' }); resolve(); };
+          setTimeout(function () { if (M.wait) { M.wait = null; resolve(); } }, o.waitMs != null ? o.waitMs : 900);
+        });
+      }, function () {
+        if (seq !== S.loadSeq) return;
+        var u2 = {}; for (var k in urls) if (k !== 'mr') u2[k] = urls[k];
+        return u2.low ? loadLegacy(u2, o, seq, t0) : Promise.reject(new Error('Slika se ne može učitati.'));
+      });
+    }
+    // unaprijed skini (u keš browsera) malu sliku susjedne panorame, a ako je dat pogled — i pločice za taj pogled
+    var PF = [];
+    function prefetch(mr, view, corr) {
+      if (!mr || !mr.levels) return;
+      var keep = function (src) { var im = new Image(); im.src = src; PF.push(im); if (PF.length > 80) PF.shift(); };
+      var v = mr.at || 0;
+      keep(mr.base + 'p.jpg?v=' + v);
+      if (!view) return;
+      var Rc = mul(rotX((corr && corr.tilt) || 0), rotZ((corr && corr.roll) || 0));
+      var C = camOf(view.yaw || 0, view.pitch || 0, view.fov || S.fov), hd = Math.atan(Math.sqrt(C.tx * C.tx + C.ty * C.ty));
+      var li = mrTarget(mr.levels, C.tx), cols = mr.levels[li] / (mr.tile || 512);
+      mrVisible(mrGeo(cols, cols / 2), Rc, C, hd).sort(function (a, b) { return a.a - b.a; }).slice(0, 30)
+        .forEach(function (t) { keep(mr.base + (li + 1) + '/' + t.r + '_' + t.c + '.jpg?v=' + v); });
+    }
+
     var maxTex = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096;
     var maxUnits = gl ? gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) : 0;
     var hd = document.createElement('div'); hd.className = 'ipv-hd'; hd.innerHTML = '<i></i>Učitavam punu rezoluciju…';
@@ -1046,9 +1233,10 @@
     function updateR() { S.R = mul(mul(rotY(S.pan), rotX(S.tilt)), rotZ(S.roll)); }
 
     // kamera
-    function cam() {
-      var f = dirOf(S.yaw, S.pitch), r = [Math.cos(S.yaw * D2R), 0, Math.sin(S.yaw * D2R)], u = cross(r, f);
-      var t = Math.tan(S.fov * D2R / 2), tx, ty;
+    function cam() { return camOf(S.yaw, S.pitch, S.fov); }
+    function camOf(yaw, pitch, fov) {
+      var f = dirOf(yaw, pitch), r = [Math.cos(yaw * D2R), 0, Math.sin(yaw * D2R)], u = cross(r, f);
+      var t = Math.tan(fov * D2R / 2), tx, ty;
       if (S.W >= S.H) { ty = t; tx = t * S.W / S.H; } else { tx = t; ty = t * S.H / S.W; }
       return { f: f, r: r, u: u, tx: tx, ty: ty };
     }
@@ -1068,8 +1256,15 @@
     function render() {
       S.raf = 0;
       var C = cam();
-      if (gl && S.tex) {
+      if (gl && S.mr && S.mr.prev) { gl.viewport(0, 0, canvas.width, canvas.height); drawMR(C); }
+      else if (gl && S.tex) {
         gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(prog);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        if (loc2.aG != null && loc2.aG >= 0 && loc2.aG !== aP) gl.disableVertexAttribArray(loc2.aG);
+        gl.enableVertexAttribArray(aP);
+        gl.vertexAttribPointer(aP, 2, gl.FLOAT, false, 0, 0);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.tex);
         // puna rezolucija samo kad zum traži više detalja nego što ima obična slika
         var pxDeg = Math.min(S.W, S.H) * S.dpr / S.fov, baseW = Math.max(S.texW, Math.min(maxTex, 8192));
         var need = S.full && S.texW && pxDeg > baseW / 360 * 1.08;
@@ -1557,9 +1752,14 @@
       dropFull(); S.full = null;
       loader.classList.toggle('on', !S.loaded);
       var t0 = setTimeout(function () { if (seq === S.loadSeq) loader.classList.add('on'); }, 250);
+      if (urls.mr && urls.mr.levels && gl) return loadMR(urls, o, seq, t0);
+      return loadLegacy(urls, o, seq, t0);
+    }
+    function loadLegacy(urls, o, seq, t0) {
       return loadImage(urls.low).then(function (img) {
         if (seq !== S.loadSeq) return;
         clearTimeout(t0); loader.classList.remove('on');
+        if (S.mr) { mrFree(S.mr); S.mr = null; }
         if (o.correction) setCorrection(o.correction);
         if (o.view) setView(o.view);
         upload(img);
@@ -1644,6 +1844,7 @@
       el: el,
       load: load, transition: transition, travel: travel,
       setView: setView, getView: getView, animateTo: animateTo, stopAnimation: stopAnim,
+      prefetch: prefetch,
       setCorrection: setCorrection, getCorrection: function () { return { tilt: S.tilt, roll: S.roll, pan: S.pan }; },
       setHotspots: function (list) {
         var old = {}; S.hotspots.forEach(function (h) { old[h.id] = h; });
@@ -1688,7 +1889,7 @@
       worldToPano: function (yaw, pitch) { var ll = lonLatOf(mtv(S.R, dirOf(yaw, pitch))); return { lon: ll[0], lat: ll[1] }; },
       on: function (name, fn) { (S.listeners[name] = S.listeners[name] || []).push(fn); },
       refresh: request, resize: resize,
-      destroy: function () { if (ro) ro.disconnect(); cancelAnimationFrame(S.raf); el.innerHTML = ''; var i = LIVE.indexOf(live); if (i >= 0) LIVE.splice(i, 1); }
+      destroy: function () { if (ro) ro.disconnect(); cancelAnimationFrame(S.raf); if (S.mr) { mrFree(S.mr); S.mr = null; } el.innerHTML = ''; var i = LIVE.indexOf(live); if (i >= 0) LIVE.splice(i, 1); }
     };
   }
 

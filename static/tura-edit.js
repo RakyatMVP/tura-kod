@@ -923,6 +923,7 @@
         T.scenes.push(d.scene);
         T.start_scene_id = d.start_scene_id;
         if (d.scene.floor_id === curFloor) { renderDots(); renderList(); renderHint(); }
+        tlRefresh();                                           // nova panorama → pločice se prave same
         renderFloors();
         setTimeout(function () { queue = queue.filter(function (x) { return x !== q; }); renderQueue(); renderList(); }, 2500);
       } else {
@@ -1716,6 +1717,96 @@
   // ═════════════════════ OBJAVA NA GOOGLE MAPI (Street View) ═════════════════════
   var GS = null, gPoll = null;
   var GST = { PUBLISHED: ['ok', 'Objavljena'], PENDING: ['wait', 'Google pregleda'], REJECTED: ['bad', 'Odbijena'], MISSING: ['bad', 'Nema je na Google-u'] };
+  // ───────── PLOČICE (brzo učitavanje panorama, 08.12.2026) ─────────
+  var TL = null, tlPoll = null;
+  $('tTiles').onclick = function () { openTiles(); };
+  function openTiles() {
+    api('GET', '/tours/' + TID + '/tiles').then(function (d) {
+      if (!d.ok) return toast(d.error, 'err');
+      TL = d;
+      modal({ title: 'Pločice — brzo učitavanje', sub: 'Svaka panorama se iseče na pločice u više oštrina. Tura tada prvo pokaže malu sliku, pa samo dio koji se gleda — otvara se mnogo brže, a zum i hod naprijed su oštri.',
+        body: '<div id="tlBody"></div>', ok: 'Zatvori', noCancel: true, submit: function () { tlStop(); return true; } });
+      $('modal').classList.add('wide');
+      tlRender();
+      if (TL.busy) tlStart();
+    });
+  }
+  function tlStop() { if (tlPoll) { clearInterval(tlPoll); tlPoll = null; } }
+  function tlStart() {
+    tlStop();
+    tlPoll = setInterval(function () {
+      if ($('modalBack').hidden || !$('tlBody')) { tlStop(); return; }
+      api('GET', '/tours/' + TID + '/tiles').then(function (d) {
+        if (!d.ok) return;
+        TL = d; tlRender(); tlBtn();
+        if (!TL.busy) { tlStop(); toast(TL.done === TL.total ? 'Pločice su gotove za sve panorame.' : 'Gotovo.'); }
+      });
+    }, 1500);
+  }
+  function tlState(r) {
+    if (r.state === 'working') return '<span class="gst run"><span class="spin"></span>pravi se</span>';
+    if (r.state === 'queued') return '<span class="gst wait">čeka' + (r.pos != null ? ' (' + (r.pos + 1) + '.)' : '') + '</span>';
+    if (r.state === 'error') return '<span class="gst bad" title="' + esc(r.err || '') + '">greška</span>';
+    if (r.has) return '<span class="gst ok">✓ gotovo</span>';
+    return '<span class="gst no">nema</span>';
+  }
+  function tlRender() {
+    var b = $('tlBody'); if (!b || !TL) return;
+    var miss = TL.total - TL.done - TL.busy, h = '';
+    h += '<div class="tl-sum"><b>' + TL.done + ' od ' + TL.total + '</b> panorama ima pločice' +
+      (TL.busy ? ' · <span class="tl-run"><span class="spin"></span>pravi se ' + TL.busy + '…</span>' : '') + '</div>';
+    if (TL.total) h += '<div class="tl-bar"><i style="width:' + Math.round(100 * TL.done / TL.total) + '%"></i></div>';
+    h += '<div class="g-tbl"><table><thead><tr><th>Panorama</th><th>Etaža</th><th>Oštrina</th><th>Stanje</th><th></th></tr></thead><tbody>' +
+      TL.scenes.map(function (r) {
+        return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.floor || '') + '</td><td>' + (r.has ? r.top + ' px' : '—') + '</td><td>' + tlState(r) + '</td>' +
+          '<td>' + (r.state === 'queued' || r.state === 'working' ? '' : '<button type="button" class="btn sm ghost" data-tl="' + r.id + '">' + (r.has ? 'Ponovo' : 'Napravi') + '</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    h += '<div class="tl-acts">' +
+      '<button type="button" class="btn primary" id="tlMake"' + (miss > 0 ? '' : ' disabled') + '>Napravi pločice' + (miss > 0 ? ' (' + miss + ')' : '') + '</button>' +
+      '<button type="button" class="btn ghost" id="tlRedo"' + (TL.total && !TL.busy ? '' : ' disabled') + '>Napravi ponovo sve</button>' +
+      '<span class="hint-sm">Jedna panorama traje oko pola minute. Prozor možeš zatvoriti — pravi se u pozadini. Nove panorame dobiju pločice same, odmah posle ubacivanja.</span></div>';
+    b.innerHTML = h;
+    var go = function (body, msg) {
+      api('POST', '/tours/' + TID + '/tiles', body).then(function (d) {
+        if (!d.ok) return toast(d.error, 'err');
+        TL = d; tlRender(); tlBtn(); if (TL.busy) tlStart();
+        toast(d.queued ? msg : 'Nema šta da se pravi.');
+      });
+    };
+    $('tlMake').onclick = function () { go({}, 'Pločice se prave u pozadini.'); };
+    $('tlRedo').onclick = function () {
+      if (!confirmTwice(this, 'Sigurno? (klikni opet)')) return;
+      go({ redo: true }, 'Pločice se prave ponovo za sve panorame.');
+    };
+    Array.prototype.forEach.call(b.querySelectorAll('[data-tl]'), function (x) {
+      x.onclick = function () { go({ scene_id: +x.getAttribute('data-tl') }, 'Pločice se prave za tu panoramu.'); };
+    });
+  }
+  // isto dugme dva puta (bez prozora „Jesi li siguran“)
+  function confirmTwice(btn, txt) {
+    if (btn._armed) return true;
+    var old = btn.textContent; btn._armed = true; btn.textContent = txt;
+    setTimeout(function () { btn._armed = false; btn.textContent = old; }, 3000);
+    return false;
+  }
+  // dugme u traci pokazuje da li neke panorame još nemaju pločice
+  function tlBtn() {
+    if (!TL) return;
+    var miss = TL.total - TL.done;
+    $('tTilesTxt').textContent = TL.busy ? 'Pločice…' : 'Pločice';
+    $('tTiles').classList.toggle('warn', miss > 0 && !TL.busy);
+    $('tTiles').title = TL.busy ? 'Pločice se prave u pozadini (' + TL.busy + ')' : (miss > 0 ? miss + ' panorama još nema pločice — klikni da ih napraviš' : 'Sve panorame imaju pločice (brzo učitavanje)');
+  }
+  function tlRefresh() {
+    api('GET', '/tours/' + TID + '/tiles').then(function (d) {
+      if (!d.ok) return;
+      TL = d; tlBtn();
+      if ($('tlBody')) { tlRender(); if (TL.busy && !tlPoll) tlStart(); }
+      else if (TL.busy && !tlRefresh.t) tlRefresh.t = setTimeout(function () { tlRefresh.t = null; tlRefresh(); }, 5000);   // traka se osvježi kad završi
+    });
+  }
+  tlRefresh();
+
   $('tGoogle').onclick = function () { openGoogle(); };
   function openGoogle() {
     api('GET', '/tours/' + TID + '/google').then(function (d) {

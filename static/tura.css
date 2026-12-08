@@ -1117,3 +1117,14 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .pk-demo .ps-p-pill { transform: scale(.7); }
 #mkApplyAll { justify-content: center; border-style: dashed; margin-top: 2px; }
 .mf-acts .btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Pločice — brzo učitavanje (08.12.2026) */
+.tl-btn.warn { border-color: rgba(255,179,107,.55); }
+.tl-btn.warn::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ffb36b; margin-left: 6px; }
+.tl-sum { font-size: 13.5px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tl-run { display: inline-flex; align-items: center; gap: 6px; color: #9cc2ff; }
+.tl-run .spin { width: 11px; height: 11px; border-width: 2px; }
+.tl-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; margin-bottom: 12px; }
+.tl-bar i { display: block; height: 100%; background: var(--ok); transition: width .4s; }
+.tl-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.tl-acts .hint-sm { flex: 1 1 260px; }

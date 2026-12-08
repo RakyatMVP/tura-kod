@@ -44,7 +44,7 @@
       else markFloor();
       drawMap(); markList(); layoutMenu();
       stats.scene(s.id);
-      return V.load({ low: s.mob, high: BIG ? s.web : s.mob, full: BIG ? s.full : null }, { correction: { tilt: s.tilt || 0, roll: s.roll || 0 }, view: view || startView(s) })
+      return V.load({ low: s.mob, high: BIG ? s.web : s.mob, full: BIG ? s.full : null, mr: s.mr }, { correction: { tilt: s.tilt || 0, roll: s.roll || 0 }, view: view || startView(s) })
         .then(function () {
           V.setHotspots(T.hotspots.filter(function (h) { return h.scene_id === s.id; })
             .map(function (h) {
@@ -56,13 +56,17 @@
           preloadNeighbours(s);
         });
     };
+    // pločice: dok traje okretanje ka strelici, već se skidaju oštre pločice nove panorame za pogled u kom stižeš
+    if (viaTransition && s.mr && V.prefetch) V.prefetch(s.mr, view || startView(s), { tilt: s.tilt || 0, roll: s.roll || 0 });
     if (viaTransition && viaTransition.pt) return V.travel(viaTransition.pt, effect(), go);
     return viaTransition ? V.transition(go, { effect: effect() }) : go();
   }
   function preloadNeighbours(s) {
     T.hotspots.forEach(function (h) {
       if (h.scene_id !== s.id || !isNav(h)) return;
-      var t = scene(h.target_id); if (t) { var im = new Image(); im.src = t.mob; }
+      var t = scene(h.target_id); if (!t) return;
+      if (t.mr && V.prefetch) V.prefetch(t.mr);          // samo mala slika (oko 150 KB)
+      else { var im = new Image(); im.src = t.mob; }
     });
   }
 

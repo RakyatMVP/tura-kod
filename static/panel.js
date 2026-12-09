@@ -401,7 +401,7 @@
     tour_create: 'Nova tura', tour_update: 'Izmjena ture', tour_ui: 'Izgled ture', tour_delete: 'Brisanje ture', tour_owner: 'Predaja ture', tour_download: 'Preuzimanje originala', tiles: 'Pločice',
     floor_create: 'Nova etaža', floor_rename: 'Etaža', floor_scale: 'Razmjera', floor_north: 'Sjever', floor_delete: 'Brisanje etaže',
     plan_upload: 'Tlocrt', plan_delete: 'Tlocrt',
-    scene_upload: 'Panorama', scene_delete: 'Brisanje panorame', scene_move: 'Panorama',
+    scene_upload: 'Panorama', scene_import: 'Uvoz panorame', scene_delete: 'Brisanje panorame', scene_move: 'Panorama',
     admin_create: 'Novi admin', admin_rename: 'Admin', admin_password: 'Šifra', admin_delete: 'Brisanje admina',
     my_password: 'Šifra', door_create: 'Strelica / oznaka', door_delete: 'Brisanje strelice / oznake',
     tour_publish: 'Objava', tour_unpublish: 'Povučen link', tour_newcode: 'Novi link'

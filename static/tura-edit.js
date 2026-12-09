@@ -907,7 +907,7 @@
   function addFiles(files) {
     Array.prototype.forEach.call(files, function (f) {
       var q = { file: f, status: 'wait', p: 0, msg: '', floor: curFloor, id: Math.random().toString(36).slice(2) };
-      if (f.size > MAX_MB * 1048576) { q.status = 'err'; q.msg = 'veći od ' + MAX_MB + ' MB — izvezi kao JPG'; }
+      if (f.size > MAX_MB * 1048576) { q.status = 'err'; q.msg = 'veći od ' + MAX_MB + ' MB — ubaci ga WinSCP-om u folder uvoz pa klikni „Sa servera“'; }
       else if (!/\.(jpe?g|png|webp|tiff?)$/i.test(f.name)) { q.status = 'err'; q.msg = 'nije JPG/PNG slika'; }
       queue.push(q);
     });
@@ -917,10 +917,11 @@
     if (busy) return;
     var q = queue.filter(function (x) { return x.status === 'wait'; })[0];
     if (!q) { renderQueue(); return; }
-    busy = true; q.status = 'up'; renderQueue();
-    uploadXHR('/floors/' + q.floor + '/scenes', q.file, function (p) {
+    busy = true; q.status = q.srv ? 'proc' : 'up'; renderQueue();
+    (q.srv ? api('POST', '/floors/' + q.floor + '/import', { name: q.srv.name }) :
+     uploadXHR('/floors/' + q.floor + '/scenes', q.file, function (p) {
       q.p = p; if (p >= 0.999) q.status = 'proc'; renderQueueItem(q);
-    }).then(function (d) {
+    })).then(function (d) {
       busy = false;
       if (d.ok) {
         q.status = 'ok';
@@ -931,15 +932,65 @@
         renderFloors();
         setTimeout(function () { queue = queue.filter(function (x) { return x !== q; }); renderQueue(); renderList(); }, 2500);
       } else {
-        q.status = 'err'; q.msg = (d.error || 'greška').replace(q.file.name + ': ', '');
+        q.status = 'err'; q.msg = (d.error || 'greška').replace(qName(q) + ': ', '');
       }
       renderQueue(); pump();
     });
   }
+  function qName(q) { return q.srv ? q.srv.name : q.file.name; }
+
+  // ───────── Uvoz sa servera (09.12.2026): velike panorame ubačene WinSCP-om u /mnt/storage/tura-data/uvoz/ ─────────
+  function openImport() {
+    modal({ title: 'Uvoz sa servera', ok: 'Uvezi',
+      sub: 'Za panorame veće od 100 MB: ubaci ih WinSCP-om u folder /mnt/storage/tura-data/uvoz/ pa ih ovdje izaberi. ' +
+           'Idu na etažu „' + floor().name + '“; posle uvoza fajl se premjesti u turu.',
+      body: '<div class="imp-list" id="impList"><p class="hint-sm">Učitavam…</p></div>' +
+            '<button type="button" class="btn sm ghost" id="impRef">Osvježi listu</button>',
+      after: impLoad,
+      submit: function () {
+        var names = Array.prototype.map.call(document.querySelectorAll('#impList input:checked'), function (c) { return c.value; });
+        if (!names.length) return 'Označi bar jednu panoramu.';
+        var fid = curFloor;
+        names.forEach(function (n) {
+          var it = (impFiles || []).filter(function (x) { return x.name === n; })[0];
+          if (!it || queue.some(function (q) { return q.srv && q.srv.name === n && q.status !== 'err'; })) return;
+          queue.push({ srv: it, status: 'wait', p: 0, msg: '', floor: fid, id: Math.random().toString(36).slice(2) });
+        });
+        renderQueue(); renderList(); pump();
+        return true;
+      } });
+    $('impRef').onclick = impLoad;
+  }
+  var impFiles = null;
+  function impLoad() {
+    var box = $('impList'); if (!box) return;
+    box.innerHTML = '<p class="hint-sm">Učitavam…</p>';
+    api('GET', '/import').then(function (d) {
+      if (!$('impList')) return;
+      if (!d.ok) { box.innerHTML = '<p class="hint-sm err">' + esc(d.error || 'Greška.') + '</p>'; return; }
+      impFiles = d.files;
+      if (!d.files.length) {
+        box.innerHTML = '<p class="hint-sm">Folder <b>uvoz</b> je prazan. Ubaci panorame WinSCP-om u <code>' + esc(d.folder) + '</code> pa klikni „Osvježi listu“.</p>';
+        return;
+      }
+      box.innerHTML = d.files.map(function (f) {
+        var busyQ = queue.some(function (q) { return q.srv && q.srv.name === f.name && q.status !== 'err' && q.status !== 'ok'; });
+        var ok = f.ok && !busyQ;
+        return '<label class="imp-it' + (ok ? '' : ' off') + '">' +
+          '<input type="checkbox" value="' + esc(f.name) + '"' + (ok ? ' checked' : ' disabled') + '>' +
+          '<span class="imp-n">' + esc(f.name) + '</span>' +
+          '<span class="imp-m">' + mb(f.bytes) + (f.w ? ' · ' + f.w + '×' + f.h + ' · ' + Math.round(f.w * f.h / 1e6) + ' MP' : '') + '</span>' +
+          (f.ok && busyQ ? '<span class="imp-e">već se uvozi</span>' : (f.msg ? '<span class="imp-e">' + esc(f.msg) + '</span>' : '')) +
+        '</label>';
+      }).join('');
+    });
+  }
+  $('impBtn').onclick = openImport;
+
   function qText(q) {
     if (q.status === 'wait') return 'čeka…';
     if (q.status === 'up') return 'šaljem ' + Math.round(q.p * 100) + '%';
-    if (q.status === 'proc') return 'obrađujem…';
+    if (q.status === 'proc') return q.srv ? 'uvozim sa servera i obrađujem… (velika slika: do 1–2 min)' : 'obrađujem…';
     if (q.status === 'ok') return '✓ dodata';
     return '✗ ' + q.msg;
   }
@@ -953,7 +1004,7 @@
     var errs = queue.filter(function (x) { return x.status === 'err'; }).length;
     $('queue').innerHTML = queue.map(function (q) {
       return '<div class="q-item ' + q.status + '" data-q="' + q.id + '">' +
-        '<div class="q-top"><span class="q-name">' + esc(q.file.name) + '</span><span class="q-size">' + mb(q.file.size) + '</span></div>' +
+        '<div class="q-top"><span class="q-name">' + esc(qName(q)) + '</span><span class="q-size">' + mb(q.srv ? q.srv.bytes : q.file.size) + '</span></div>' +
         '<div class="q-bar"><i style="width:' + (q.status === 'proc' || q.status === 'ok' ? 100 : Math.round(q.p * 100)) + '%"></i></div>' +
         '<div class="q-st">' + esc(qText(q)) + '</div></div>';
     }).join('') + (errs ? '<button class="btn sm ghost" id="qClear">Ukloni poruke o greškama</button>' : '');

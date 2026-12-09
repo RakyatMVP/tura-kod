@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209a'          # cache-buster za css/js
+ASSET_VER = '20261209b'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -98,12 +98,14 @@ GRID_UNITS_W = 1600                      # „radna površina“ bez tlocrta: š
 AREA_DEF = (40.0, 25.0)                  # podrazumijevana radna površina (m) — isti odnos kao stara mreža 1600×1000
 TRANSITIONS = ('walk', 'aim', 'fly', 'fade', 'black', 'blur', 'slide', 'none')   # aim = „Let naprijed“: zum pravo ka oznaci (08.12.2026)
 TURN_SPEEDS = ('off', 'slow', 'mid', 'fast')   # okretanje kamere ka početnom pogledu / pogledu 2 (javna tura)
-PANO_FULL_MAX = 16384                    # puna rezolucija (pločice), najviše ovoliko širine
+PANO_FULL_MAX = 16384                    # stare pločice pune rezolucije (full_R_C) — najviše ovoliko širine
 TILE_MAX = 4096                          # najveća pločica (svaka grafička podržava 4096)
 TILE_PAD = 2                             # preklop pločica (px) da se ne vide šavovi
 PANO_MIN_W = 2000
 PLAN_MAX = 4000                          # duža strana tlocrta u px
-Image.MAX_IMAGE_PIXELS = 300_000_000     # do ~300 MP (DJI / Insta360 rade i 100+ MP)
+PANO_MAX_MP = 1600                       # najveća panorama u megapikselima (09.12.2026: dron tele 50588×25294 = 1280 MP)
+Image.MAX_IMAGE_PIXELS = PANO_MAX_MP * 1_000_000
+IMPORT_DIR = os.path.join(BASE_DIR, 'uvoz')   # „Uvezi sa servera“: velike panorame ubačene WinSCP-om (mimo Cloudflare 100 MB)
 
 app = Flask(__name__,
             static_folder=os.path.join(BASE_DIR, 'static'),
@@ -348,6 +350,7 @@ def connect():
 
 def init_db():
     os.makedirs(TOURS_DIR, exist_ok=True)
+    os.makedirs(IMPORT_DIR, exist_ok=True)
     con = connect()
     try:
         # WAL (08.12.2026): čitanje i upis više ne čekaju jedno na drugo — „database is locked“ se javljao dok
@@ -914,11 +917,13 @@ def process_pano(src, out_dir):
         im = Image.open(src)
         im.size  # noqa
     except Image.DecompressionBombError:
-        raise UserError('Slika je prevelika (više od 300 megapiksela).')
+        raise UserError('Slika je prevelika (više od %d megapiksela).' % PANO_MAX_MP)
     except Exception:
         raise UserError('Fajl nije slika koju server može da pročita.')
     with im:
         w, h = im.size
+        if w * h > PANO_MAX_MP * 1_000_000:
+            raise UserError('Slika je prevelika: %d MP (najviše %d MP).' % (w * h // 1_000_000, PANO_MAX_MP))
         ratio = w / float(h)
         if not (1.97 <= ratio <= 2.03):
             raise UserError('Slika nije 360° panorama: odnos strana mora biti 2:1, a ova je %d×%d.' % (w, h))
@@ -969,8 +974,10 @@ def make_tiles(src, out_dir):
         w, h = im.size
         if w <= PANO_WEB:
             return None
-        im = im.convert('RGB')
         fw0 = min(w, PANO_FULL_MAX)
+        if im.format == 'JPEG':
+            im.draft('RGB', (fw0, fw0 // 2))          # velike JPG-ove čita odmah umanjene (1/2, 1/4…) — brže, manje memorije
+        im = im.convert('RGB') if im.mode != 'RGB' else im
         cols = -(-fw0 // TILE_MAX)
         tw = max(4, int(round(fw0 / float(cols) / 4.0)) * 4)
         FW = cols * tw
@@ -1012,12 +1019,12 @@ def full_json(s, base):
 MR_TILE = 512
 MR_PAD = 1
 MR_PREVIEW = 1024
-MR_MAX = 16384
+MR_MAX = 65536                    # 09.12.2026: bilo 16384 — sad do pune širine (dron tele 50k → 2048…32768, 50176)
 MR_VER = 1
 
 
 def mr_levels(w):
-    """Širine nivoa: 2048, 4096, 8192 … i na kraju puna širina (zaokružena na 1024, najviše 16384)."""
+    """Širine nivoa: 2048, 4096, 8192 … i na kraju puna širina (zaokružena na 1024, najviše MR_MAX)."""
     top = min(MR_MAX, max(2048, int(round(w / 1024.0)) * 1024))
     lv, x = [], 2048
     while x < top:
@@ -1027,22 +1034,48 @@ def mr_levels(w):
     return lv
 
 
+def _mr_level_bands(im, W, d):
+    """Jedan nivo pločica direktno iz originala, u trakama (red po red pločica) — ne pravi cijelu sliku nivoa u memoriji.
+    Za ogromne panorame (09.12.2026: dron 50588×25294 = 1280 MP) — memorija ≈ samo original."""
+    T, P = MR_TILE, MR_PAD
+    sw, sh = im.size
+    H = W // 2
+    k = sh / float(H)                                # koliko piksela originala na piksel nivoa (vertikalno)
+    for r in range(H // T):
+        y0, y1 = max(0, r * T - P), min(H, (r + 1) * T + P)
+        band = im.resize((W, y1 - y0), Image.LANCZOS, box=(0, y0 * k, sw, y1 * k))
+        for c in range(W // T):
+            t = _crop_wrap(band, c * T - P, r * T - P - y0, (c + 1) * T + P, (r + 1) * T + P - y0)
+            t.save(os.path.join(d, '%d_%d.jpg' % (r, c)), 'JPEG', quality=84)
+        del band
+
+
 def make_mr(src, out_dir):
-    """Napravi mr/ (nivoe pločica) od originala. Stari mr/ se zamijeni tek kad je novi potpun."""
+    """Napravi mr/ (nivoe pločica) od originala. Stari mr/ se zamijeni tek kad je novi potpun.
+    Nivoi šireg od 8192 px se prave u trakama direktno iz originala; manji iz jedne slike od 8192 px."""
     tmp, final = os.path.join(out_dir, 'mr.tmp'), os.path.join(out_dir, 'mr')
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
+    T, P = MR_TILE, MR_PAD
     try:
-        with Image.open(src) as im:
-            levels = mr_levels(im.size[0])
+        with Image.open(src) as im0:
+            levels = mr_levels(im0.size[0])
+            big = [i for i, W in enumerate(levels) if W > 8192]
             top = levels[-1]
-            if im.format == 'JPEG':
-                im.draft('RGB', (top, top // 2))
-            im = im.convert('RGB')
-            cur = im.resize((top, top // 2), Image.LANCZOS) if im.size != (top, top // 2) else im.copy()
-            del im
-        T, P = MR_TILE, MR_PAD
-        for i in range(len(levels) - 1, -1, -1):
+            if im0.format == 'JPEG':
+                im0.draft('RGB', (top, top // 2))     # original veći od 2× vrha → čitaj odmah umanjeno
+            im = im0.convert('RGB') if im0.mode != 'RGB' else im0
+            im.load()
+            for i in big:
+                d = os.path.join(tmp, str(i + 1))
+                os.makedirs(d)
+                _mr_level_bands(im, levels[i], d)
+            small = [i for i in range(len(levels)) if i not in big]
+            sw = levels[small[-1]] if small else 8192
+            cur = im.resize((sw, sw // 2), Image.LANCZOS) if im.size != (sw, sw // 2) else im.copy()
+            if im is not im0:
+                del im
+        for i in sorted(small, reverse=True):
             W = levels[i]
             if cur.size[0] != W:
                 cur = cur.resize((W, W // 2), Image.LANCZOS)
@@ -2277,59 +2310,154 @@ def api_tour_logo_delete(tid):
 
 
 # ─────────────────────────── API: PANORAME ───────────────────────────
+def pano_to_scene(f, src, size, ext, fname, how='upload'):
+    """Panorama iz fajla `src` → nova scena na etaži f. Fajl se PREMJESTI u folder panorame kao original
+    (ako premještanje ne uspije — kopira se). Baca UserError / ostale greške; tada ne ostaje ništa napola."""
+    tid = f['tour_id']
+    dirname = 's' + secrets.token_hex(5)
+    out_dir = os.path.join(tour_dir(tid), dirname)
+    try:
+        if ext not in PANO_EXT:
+            raise UserError('Panorama mora biti JPG, PNG, WEBP ili TIFF.')
+        os.makedirs(out_dir)
+        w, h = process_pano(src, out_dir)
+        try:
+            full_meta = make_tiles(src, out_dir)
+        except Exception:
+            app.logger.exception('pločice pune rezolucije')
+            full_meta = None
+        orig = 'original.' + ('jpg' if ext == 'jpeg' else ('tif' if ext == 'tiff' else ext))
+        try:
+            os.replace(src, os.path.join(out_dir, orig))
+        except OSError:
+            shutil.copy2(src, os.path.join(out_dir, orig))
+    except Exception:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        raise
+    con = db()
+    n = con.execute('SELECT COUNT(*) FROM scenes WHERE tour_id = ?', (tid,)).fetchone()[0]
+    sort = (con.execute('SELECT COALESCE(MAX(sort), -1) FROM scenes WHERE floor_id = ?', (f['id'],)).fetchone()[0]) + 1
+    cur = con.execute('INSERT INTO scenes (tour_id, floor_id, name, dir, src_name, orig_file, width, height, bytes, '
+                      'sort, created_at, created_by, full) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                      (tid, f['id'], default_scene_name(fname, n + 1), dirname, (fname or '')[:200],
+                       orig, w, h, size, sort, now(), current_admin()['id'],
+                       json.dumps(full_meta) if full_meta else None))
+    sid = cur.lastrowid
+    ensure_start_scene(tid)
+    if how == 'import':
+        audit('scene_import', 'Uvezao panoramu sa servera „%s“ (%d×%d, %.0f MB) — etaža „%s“, tura „%s“' % (
+            fname, w, h, size / 1048576.0, f['name'], get_tour(tid)['name']))
+    else:
+        audit('scene_upload', 'Dodao panoramu „%s“ (%d×%d) — etaža „%s“, tura „%s“' % (
+            fname, w, h, f['name'], get_tour(tid)['name']))
+    touch_tour(tid)
+    con.commit()
+    s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
+    mr_enqueue([sid])                                  # pločice za brzo učitavanje — prave se same u pozadini
+    return s
+
+
 @app.route(PREFIX + '/api/floors/<int:fid>/scenes', methods=['POST'])
 @api_login_required
 def api_scene_upload(fid):
     f = get_floor(fid)
     if not f:
         return err('Etaža ne postoji.', 404)
-    tid = f['tour_id']
-    folder = tour_dir(tid)
     fs = request.files.get('file')
     tmp = None
-    dirname = 's' + secrets.token_hex(5)
-    out_dir = os.path.join(folder, dirname)
     try:
-        tmp, size, ext = save_upload(fs, folder)
-        if ext not in PANO_EXT:
-            raise UserError('Panorama mora biti JPG, PNG, WEBP ili TIFF.')
-        os.makedirs(out_dir)
-        w, h = process_pano(tmp, out_dir)
-        try:
-            full_meta = make_tiles(tmp, out_dir)
-        except Exception:
-            app.logger.exception('pločice pune rezolucije')
-            full_meta = None
-        orig = 'original.' + ('jpg' if ext == 'jpeg' else ('tif' if ext == 'tiff' else ext))
-        os.replace(tmp, os.path.join(out_dir, orig))
-        tmp = None
+        tmp, size, ext = save_upload(fs, tour_dir(f['tour_id']))
+        s = pano_to_scene(f, tmp, size, ext, fs.filename, 'upload')
     except UserError as e:
-        shutil.rmtree(out_dir, ignore_errors=True)
         return err('%s: %s' % (fs.filename if fs else 'fajl', e))
     except Exception as e:     # neočekivano — da se ne izgubi trag
-        shutil.rmtree(out_dir, ignore_errors=True)
         app.logger.exception('upload panorame')
         return err('Greška pri obradi slike (%s).' % type(e).__name__, 500)
     finally:
         if tmp and os.path.exists(tmp):
             os.remove(tmp)
-    con = db()
-    n = con.execute('SELECT COUNT(*) FROM scenes WHERE tour_id = ?', (tid,)).fetchone()[0]
-    sort = (con.execute('SELECT COALESCE(MAX(sort), -1) FROM scenes WHERE floor_id = ?', (fid,)).fetchone()[0]) + 1
-    cur = con.execute('INSERT INTO scenes (tour_id, floor_id, name, dir, src_name, orig_file, width, height, bytes, '
-                      'sort, created_at, created_by, full) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                      (tid, fid, default_scene_name(fs.filename, n + 1), dirname, (fs.filename or '')[:200],
-                       orig, w, h, size, sort, now(), current_admin()['id'],
-                       json.dumps(full_meta) if full_meta else None))
-    sid = cur.lastrowid
-    ensure_start_scene(tid)
-    audit('scene_upload', 'Dodao panoramu „%s“ (%d×%d) — etaža „%s“, tura „%s“' % (
-        fs.filename, w, h, f['name'], get_tour(tid)['name']))
-    touch_tour(tid)
-    con.commit()
-    s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
-    mr_enqueue([sid])                                  # pločice za brzo učitavanje — prave se same u pozadini
-    return jsonify(ok=True, scene=scene_json(s), start_scene_id=get_tour(tid)['start_scene_id'])
+    return jsonify(ok=True, scene=scene_json(s), start_scene_id=get_tour(f['tour_id'])['start_scene_id'])
+
+
+# ───────── UVOZ SA SERVERA (09.12.2026) ─────────
+# Panorame veće od 100 MB (Cloudflare) se WinSCP-om ubace u /mnt/storage/tura-data/uvoz/,
+# a u editoru ture „Uvezi sa servera“ ih prebaci u etažu — isto kao upload. Fajl se premjesti u turu.
+def _import_files():
+    out = []
+    try:
+        names = sorted(os.listdir(IMPORT_DIR), key=lambda n: n.lower())
+    except OSError:
+        return out
+    for n in names:
+        p = os.path.join(IMPORT_DIR, n)
+        if n.startswith('.') or not os.path.isfile(p):
+            continue
+        ext = file_ext(n)
+        st = os.stat(p)
+        it = {'name': n, 'bytes': st.st_size, 'mtime': int(st.st_mtime), 'w': None, 'h': None, 'ok': False, 'msg': ''}
+        if ext not in PANO_EXT:
+            it['msg'] = 'nije slika (JPG, PNG, WEBP, TIFF)'
+        elif time.time() - st.st_mtime < 5:
+            it['msg'] = 'još se kopira — sačekaj pa osvježi'
+        else:
+            try:
+                with Image.open(p) as im:
+                    w, h = im.size
+                it['w'], it['h'] = w, h
+                if w * h > PANO_MAX_MP * 1_000_000:
+                    it['msg'] = 'prevelika: %d MP (najviše %d MP)' % (w * h // 1_000_000, PANO_MAX_MP)
+                elif not (1.97 <= w / float(h) <= 2.03):
+                    it['msg'] = 'nije 360° panorama (odnos strana nije 2:1)'
+                elif w < PANO_MIN_W:
+                    it['msg'] = 'premala (najmanje %d px širine)' % PANO_MIN_W
+                else:
+                    it['ok'] = True
+            except Exception:
+                it['msg'] = 'server ne može da pročita sliku (možda se još kopira)'
+        out.append(it)
+    return out
+
+
+@app.route(PREFIX + '/api/import', methods=['GET'])
+@api_login_required
+def api_import_list():
+    return jsonify(ok=True, files=_import_files(), folder=IMPORT_DIR, max_mp=PANO_MAX_MP)
+
+
+@app.route(PREFIX + '/api/floors/<int:fid>/import', methods=['POST'])
+@api_login_required
+def api_scene_import(fid):
+    """Jedan fajl po pozivu (da odgovor stigne prije Cloudflare-ovih 100 s)."""
+    f = get_floor(fid)
+    if not f:
+        return err('Etaža ne postoji.', 404)
+    name = str(json_body().get('name') or '')
+    if not name or name != os.path.basename(name) or name.startswith('.') or '\\' in name or '\x00' in name:
+        return err('Neispravan naziv fajla.')
+    src = os.path.join(IMPORT_DIR, name)
+    if not os.path.isfile(src):
+        return err('Fajla „%s“ više nema u folderu za uvoz.' % name, 404)
+    if time.time() - os.path.getmtime(src) < 5:
+        return err('„%s“ se još kopira — sačekaj da WinSCP završi.' % name)
+    size = os.path.getsize(src)
+    try:
+        s = pano_to_scene(f, src, size, file_ext(name), name, 'import')
+    except UserError as e:
+        return err('%s: %s' % (name, e))
+    except MemoryError:
+        app.logger.exception('uvoz panorame')
+        return err('%s: serveru je ponestalo memorije — probaj manju verziju slike.' % name, 500)
+    except Exception as e:
+        app.logger.exception('uvoz panorame')
+        return err('Greška pri obradi slike (%s).' % type(e).__name__, 500)
+    left = os.path.exists(src)
+    if left:                                           # kopirano umjesto premješteno — probaj ukloniti iz uvoza
+        try:
+            os.remove(src)
+            left = False
+        except OSError:
+            pass
+    return jsonify(ok=True, scene=scene_json(s), start_scene_id=get_tour(f['tour_id'])['start_scene_id'], left=left)
 
 
 @app.route(PREFIX + '/api/scenes/<int:sid>', methods=['PUT'])
@@ -2369,7 +2497,7 @@ def api_scene_update(sid):
     try:
         if 'view_yaw' in d or 'view_pitch' in d or 'view_fov' in d:
             con.execute('UPDATE scenes SET view_yaw = ?, view_pitch = ?, view_fov = ? WHERE id = ?',
-                        (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 10, 150), sid))
+                        (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 4, 150), sid))
         if 'view_lock' in d:
             con.execute('UPDATE scenes SET view_lock = ? WHERE id = ?', (1 if d.get('view_lock') else 0, sid))
         if 'turn' in d:                                      # brzina okretanja za ovu sliku ('' / null = kao tura)
@@ -2382,7 +2510,7 @@ def api_scene_update(sid):
                 con.execute('UPDATE scenes SET view2_yaw = NULL, view2_pitch = NULL, view2_fov = NULL WHERE id = ?', (sid,))
             else:
                 con.execute('UPDATE scenes SET view2_yaw = ?, view2_pitch = ?, view2_fov = ? WHERE id = ?',
-                            (fnum('view2_yaw', -360, 360), fnum('view2_pitch', -90, 90), fnum('view2_fov', 10, 150), sid))
+                            (fnum('view2_yaw', -360, 360), fnum('view2_pitch', -90, 90), fnum('view2_fov', 4, 150), sid))
         if 'tilt' in d or 'roll' in d:
             con.execute('UPDATE scenes SET tilt = ?, roll = ? WHERE id = ?',
                         (fnum('tilt', -180, 180), fnum('roll', -180, 180), sid))
@@ -2905,6 +3033,8 @@ def gsv_prepare(tid, s):
             w, h = nw, nw // 2
             if not exact:
                 note = note or 'slika nije bila tačno 2:1 — za Google je preračunata na %d×%d' % (w, h)
+            if fmt == 'JPEG' and im.size[0] >= 2 * w:
+                im.draft('RGB', (w, h))                  # ogromni originali (npr. 1280 MP) — čitaj odmah umanjeno
             im2 = im.convert('RGB')
             if im2.size != (w, h):
                 im2 = im2.resize((w, h), Image.LANCZOS)

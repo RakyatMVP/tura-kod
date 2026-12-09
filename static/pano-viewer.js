@@ -1184,10 +1184,10 @@
         if (seq !== S.loadSeq) { M.dead = true; return; }
         clearTimeout(t0); loader.classList.remove('on');
         if (o.correction) setCorrection(o.correction);
-        if (o.view) setView(o.view);
         gl.activeTexture(gl.TEXTURE0);
         M.prev = texFrom(img, gl.CLAMP_TO_EDGE);
         var old = S.mr; S.mr = M; mrFree(old);
+        if (o.view) setView(o.view);                  // posle S.mr — da zum vidi koliko je slika velika
         if (S.tex) { gl.deleteTexture(S.tex); S.tex = null; }
         S.texW = 0; S.loaded = true;
         emit('load', { quality: 'low' });
@@ -1671,8 +1671,16 @@
     function setView(v) {
       if (v.yaw != null) S.yaw = wrapLon(v.yaw);
       if (v.pitch != null) S.pitch = clamp(v.pitch, -89, 89);
-      if (v.fov != null) S.fov = clamp(v.fov, FOV_MIN, FOV_MAX);
+      if (v.fov != null) S.fov = clamp(v.fov, fovLo(), FOV_MAX);
       request(); emit('view', getView());
+    }
+    // najjači zum: obične panorame 30°; vrlo velike (pločice preko 16384 px, npr. dron tele 50k) dublje — dok najveći
+    // nivo ne bude ~1,5× uvećan na ekranu, najviše do 4° (09.12.2026). fov je vertikalni, a gustina se mjeri horizontalno.
+    function fovLo() {
+      var M = S.mr, top = M && M.levels && M.levels.length ? M.levels[M.levels.length - 1] : 0;
+      if (top <= 16384) return FOV_MIN;
+      var W = S.W || 1200, H = S.H || 750, tx = Math.PI * W * (S.dpr || 1) / (top * 1.5), t = W >= H ? tx * H / W : tx;
+      return Math.max(4, Math.min(FOV_MIN, 2 * Math.atan(t) * 180 / Math.PI));
     }
     function getView() { return { yaw: S.yaw, pitch: S.pitch, fov: S.fov }; }
     function stopAnim() { if (S.anim) { cancelAnimationFrame(S.anim.raf); var r = S.anim.resolve; S.anim = null; r(); } }

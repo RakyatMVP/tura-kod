@@ -1152,3 +1152,15 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .sc-view svg { width: 15px; height: 15px; }
 .sc-view:hover { background: var(--accent, #ff7a2e); border-color: transparent; transform: scale(1.08); }
 .sc-view:focus-visible { outline: 2px solid #ffb36b; outline-offset: 1px; }
+
+/* Uvoz sa servera (09.12.2026) */
+.up-btns { display: flex; gap: 6px; align-items: center; }
+.imp-list { display: grid; gap: 6px; max-height: 46vh; overflow: auto; margin-bottom: 10px; }
+.imp-it { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; min-height: 44px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); cursor: pointer; }
+.imp-it input { grid-row: span 3; width: 18px; height: 18px; accent-color: var(--accent); }
+.imp-it .imp-n { font-weight: 600; overflow-wrap: anywhere; }
+.imp-it .imp-m { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.imp-it .imp-e { color: var(--danger, #ff6b6b); font-size: 12.5px; }
+.imp-it.off { cursor: default; opacity: .78; }
+.imp-it:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

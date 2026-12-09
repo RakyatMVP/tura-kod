@@ -190,13 +190,16 @@
     <div class="ed-block grow">
       <div class="ed-block-head">
         <h3>Panorame <span class="count" id="scCount"></span></h3>
-        <button class="btn primary sm" id="upBtn"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+        <div class="up-btns">
+          <button class="btn ghost sm" id="impBtn" type="button" title="Velike panorame (preko 100 MB) ubačene WinSCP-om u folder uvoz na serveru">Sa servera</button>
+          <button class="btn primary sm" id="upBtn"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+        </div>
       </div>
       <input type="file" id="upInput" accept="image/jpeg,image/png,image/webp,image/tiff,.jpg,.jpeg,.png,.webp,.tif,.tiff" multiple hidden>
 
       <div class="drop-zone" id="dropZone">
         Prevuci 360° slike ovdje ili klikni <b>Upload</b><br>
-        <small>JPG/PNG, odnos 2:1, do 100 MB po slici</small>
+        <small>JPG/PNG, odnos 2:1, do 100 MB po slici · veće: WinSCP → folder <b>uvoz</b> → „Sa servera“</small>
       </div>
 
       <div class="queue" id="queue"></div>

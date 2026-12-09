@@ -403,7 +403,7 @@
     plan_upload: 'Tlocrt', plan_delete: 'Tlocrt',
     scene_upload: 'Panorama', scene_import: 'Uvoz panorame', scene_delete: 'Brisanje panorame', scene_move: 'Panorama',
     admin_create: 'Novi admin', admin_rename: 'Admin', admin_password: 'Šifra', admin_delete: 'Brisanje admina',
-    my_password: 'Šifra', door_create: 'Strelica / oznaka', door_delete: 'Brisanje strelice / oznake',
+    my_password: 'Šifra', door_create: 'Strelica / oznaka', door_copy: 'Kopiranje oznaka', door_delete: 'Brisanje strelice / oznake',
     tour_publish: 'Objava', tour_unpublish: 'Povučen link', tour_newcode: 'Novi link'
   };
   var DANGER = { tour_delete: 1, floor_delete: 1, scene_delete: 1, admin_delete: 1, door_delete: 1, tour_unpublish: 1 };

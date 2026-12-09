@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209h'          # cache-buster za css/js
+ASSET_VER = '20261209i'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -1055,7 +1055,7 @@ def make_mr(src, out_dir):
     Nivoi šireg od 8192 px se prave u trakama direktno iz originala; manji iz jedne slike od 8192 px."""
     tmp, final = os.path.join(out_dir, 'mr.tmp'), os.path.join(out_dir, 'mr')
     shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp)
+    os.mkdir(tmp)
     T, P = MR_TILE, MR_PAD
     try:
         with Image.open(src) as im0:
@@ -1068,7 +1068,7 @@ def make_mr(src, out_dir):
             im.load()
             for i in big:
                 d = os.path.join(tmp, str(i + 1))
-                os.makedirs(d)
+                os.mkdir(d)                          # mkdir (ne makedirs): ako je panorama obrisana usred posla — greška, ne novi folder
                 _mr_level_bands(im, levels[i], d)
             small = [i for i in range(len(levels)) if i not in big]
             sw = levels[small[-1]] if small else 8192
@@ -1080,17 +1080,24 @@ def make_mr(src, out_dir):
             if cur.size[0] != W:
                 cur = cur.resize((W, W // 2), Image.LANCZOS)
             d = os.path.join(tmp, str(i + 1))
-            os.makedirs(d)
+            os.mkdir(d)
             cols, rows = W // T, (W // 2) // T
             for r in range(rows):
                 for c in range(cols):
                     t = _crop_wrap(cur, c * T - P, r * T - P, (c + 1) * T + P, (r + 1) * T + P)
                     t.save(os.path.join(d, '%d_%d.jpg' % (r, c)), 'JPEG', quality=84)
         cur.resize((MR_PREVIEW, MR_PREVIEW // 2), Image.LANCZOS).save(os.path.join(tmp, 'p.jpg'), 'JPEG', quality=80)
+        if not os.path.isfile(src):                  # panorama obrisana dok su se pravile pločice
+            raise FileNotFoundError(src)
         shutil.rmtree(final, ignore_errors=True)
         os.replace(tmp, final)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
+        if not os.path.isfile(src):                  # … i ne ostavljaj prazan folder iza nje
+            try:
+                os.rmdir(out_dir)
+            except OSError:
+                pass
         raise
     return {'v': MR_VER, 'tile': MR_TILE, 'pad': MR_PAD, 'levels': levels, 'at': int(time.time())}
 
@@ -2779,6 +2786,80 @@ def api_hotspot_create(sid):
     return jsonify(ok=True, hotspot=hotspot_json(con.execute('SELECT * FROM hotspots WHERE id = ?',
                                                              (cur.lastrowid,)).fetchone()),
                    po=plan_offsets(con, s['tour_id']))
+
+
+# Kopiranje svih oznaka iz druge panorame (09.12.2026): kopije na istom mjestu na slici, Nikola ih posle posloži.
+HS_COPY_SKIP = ('id', 'scene_id', 'created_at', 'created_by', 'updated_at')
+
+
+def _hs_print(r):
+    try:
+        pts = json.loads(r['points'] or '[]')
+    except Exception:
+        pts = []
+    c = pts[0] if pts else [0, 0]
+    return (r['kind'] or 'door', r['label'] or '', r['style'] or '', r['icon'] or '', r['action'] or '', len(pts), float(c[0]), float(c[1]))
+
+
+def _hs_same(a, b):
+    """Ista oznaka: ista vrsta/natpis/izgled/radnja i (prva) tačka na manje od 1,5°."""
+    if a[:6] != b[:6]:
+        return False
+    dl = abs((a[6] - b[6] + 180) % 360 - 180)
+    return dl < 1.5 and abs(a[7] - b[7]) < 1.5
+
+
+@app.route(PREFIX + '/api/scenes/<int:sid>/hotspots/copy', methods=['POST'])
+@api_login_required
+def api_hotspot_copy(sid):
+    con = db()
+    s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
+    if not s:
+        return err('Panorama ne postoji.', 404)
+    d = json_body()
+    try:
+        fid = int(d.get('from_id'))
+    except (TypeError, ValueError):
+        return err('Izaberi panoramu iz koje se kopira.')
+    src = con.execute('SELECT * FROM scenes WHERE id = ? AND tour_id = ?', (fid, s['tour_id'])).fetchone()
+    if not src or fid == sid:
+        return err('Izaberi drugu panoramu iz iste ture.')
+    kinds = [k for k in (d.get('kinds') or HS_KINDS) if k in HS_KINDS]
+    if not kinds:
+        return err('Označi bar jednu vrstu oznaka.')
+    skip_dup = d.get('skip_dup', True) is not False
+    # šta ova panorama ima PRIJE kopiranja: ciljeve strelica i „otiske“ ostalih oznaka (isti natpis/izgled na istom mjestu)
+    have, prints = set(), []
+    for r in con.execute('SELECT * FROM hotspots WHERE scene_id = ?', (sid,)).fetchall():
+        if r['target_id'] and (r['action'] or 'scene') == 'scene':
+            have.add(r['target_id'])
+        prints.append(_hs_print(r))
+    t, me = now(), current_admin()['id']
+    new_ids, n_self, n_dup = [], 0, 0
+    for r in con.execute('SELECT * FROM hotspots WHERE scene_id = ? ORDER BY id', (fid,)).fetchall():
+        if (r['kind'] or 'door') not in kinds:
+            continue
+        nav = (r['action'] or 'scene') == 'scene' and r['target_id']
+        if nav and r['target_id'] == sid:
+            n_self += 1                              # vodila bi sama u sebe
+            continue
+        if skip_dup and ((nav and r['target_id'] in have) or (not nav and any(_hs_same(_hs_print(r), q) for q in prints))):
+            n_dup += 1
+            continue
+        row = {k: r[k] for k in r.keys() if k not in HS_COPY_SKIP}
+        row.update({'scene_id': sid, 'created_at': t, 'created_by': me, 'updated_at': t})
+        cols = list(row.keys())
+        cur = con.execute('INSERT INTO hotspots (%s) VALUES (%s)' % (', '.join(cols), ','.join('?' * len(cols))),
+                          [row[c] for c in cols])
+        new_ids.append(cur.lastrowid)
+    if new_ids:
+        audit('door_copy', 'Kopirao %d oznaka iz panorame „%s“ u „%s“ (tura „%s“)' % (
+            len(new_ids), src['name'], s['name'], get_tour(s['tour_id'])['name']))
+        auto_headings(con, s['tour_id'])
+        touch_tour(s['tour_id'])
+    con.commit()
+    hs = [hotspot_json(con.execute('SELECT * FROM hotspots WHERE id = ?', (i,)).fetchone()) for i in new_ids]
+    return jsonify(ok=True, hotspots=hs, skipped_self=n_self, skipped_dup=n_dup, po=plan_offsets(con, s['tour_id']))
 
 
 @app.route(PREFIX + '/api/hotspots/<int:hid>', methods=['PUT'])

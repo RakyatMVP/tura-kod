@@ -290,7 +290,7 @@
   function openScene(id, view, viaTransition) {
     var s = scene(id); if (!s) return Promise.resolve();
     var go = function () {
-      cur = s; sel = null; cancelDraw(true); cancelPlace(true);
+      cur = s; sel = null; COPIED = {}; cancelDraw(true); cancelPlace(true);
       V.setHandles(null); V.select(null); V.setHotspots([]); V.hideInfo();
       updateCompass(s);
       renderHeader(); renderDoors(); renderView(); renderHorizon(); drawMiniPlan(); drawEdMap();
@@ -560,7 +560,7 @@
       var icon = mk ? hsBadge(h) : '<svg class="ic"><use href="#i-door"/></svg>';
       var title = h.label || (mk ? mkName(h) : 'Prolaz');
       var canGo = a !== 'none';
-      return '<div class="door-row' + (h.id === sel ? ' sel' : '') + (hsBroken(h) ? ' broken' : '') + '" data-id="' + h.id + '">' + icon +
+      return '<div class="door-row' + (h.id === sel ? ' sel' : '') + (hsBroken(h) ? ' broken' : '') + (COPIED && COPIED[h.id] ? ' copied' : '') + '" data-id="' + h.id + '">' + icon +
         '<div class="dr-main"><b>' + esc(title) + '</b><span>' + sub + '</span></div>' +
         (canGo ? '<button class="icon-btn" data-go="' + h.id + '" title="' + (a === 'scene' ? 'Prođi' : 'Isprobaj') + '"><svg><use href="#i-go"/></svg></button>' : '') + '</div>';
     }).join('') : (drawing || placing ? '' : '<div class="empty-sm">Još nema strelica u ovoj panorami. <b>＋ Strelica</b> = klikneš na pod i izabereš kuda vodi. ' +
@@ -573,6 +573,57 @@
     var row = e.target.closest('.door-row'); if (!row) return;
     selectDoor(parseInt(row.getAttribute('data-id'), 10), true);
   });
+
+  // ───────── Kopiraj oznake iz druge panorame (09.12.2026) ─────────
+  var COPIED = {};                                    // id-jevi upravo kopiranih (označeni u listi dok ne pređeš u drugu panoramu)
+  function hsCounts(sid) {
+    var c = { floor: 0, icon: 0, door: 0 };
+    T.hotspots.forEach(function (h) { if (h.scene_id === sid) c[h.kind || 'door'] = (c[h.kind || 'door'] || 0) + 1; });
+    return c;
+  }
+  function cntTxt(c) {
+    var p = [];
+    if (c.floor) p.push(c.floor + (c.floor === 1 ? ' strelica' : c.floor < 5 ? ' strelice' : ' strelica'));
+    if (c.icon) p.push(c.icon + (c.icon === 1 ? ' natpis' : c.icon < 5 ? ' natpisa' : ' natpisa'));
+    if (c.door) p.push(c.door + (c.door === 1 ? ' prolaz' : c.door < 5 ? ' prolaza' : ' prolaza'));
+    return p.length ? p.join(' · ') : 'nema oznaka';
+  }
+  $('copyFrom').onclick = function () {
+    if (!cur || drawing || placing) return;
+    var list = T.scenes.filter(function (x) { return x.id !== cur.id; });
+    list.sort(function (a, b) { return (a.floor_id === cur.floor_id ? 0 : 1) - (b.floor_id === cur.floor_id ? 0 : 1); });
+    var any = list.some(function (x) { var c = hsCounts(x.id); return c.floor + c.icon + c.door > 0; });
+    askBox('Kopiraj oznake iz druge panorame', 'Kopije dolaze u „' + cur.name + '“ na isto mjesto na slici kao u izvoru — posle ih samo posložiš. Postojeće oznake ovdje se ne diraju.',
+      'Kopiraj', 'Otkaži', function () {
+        var r = document.querySelector('#mBody input[name=cpSrc]:checked');
+        if (!r) return 'Izaberi panoramu iz koje kopiraš.';
+        var kinds = Array.prototype.map.call(document.querySelectorAll('#mBody input[name=cpKind]:checked'), function (c) { return c.value; });
+        if (!kinds.length) return 'Označi bar jednu vrstu oznaka.';
+        return api('POST', '/scenes/' + cur.id + '/hotspots/copy', { from_id: +r.value, kinds: kinds, skip_dup: $('cpDup').checked }).then(function (d) {
+          if (!d.ok) return d.error || 'Greška.';
+          COPIED = {};
+          d.hotspots.forEach(function (h) { T.hotspots.push(h); COPIED[h.id] = 1; });
+          applyPo(d);
+          if (d.hotspots.length) sel = d.hotspots[0].id;
+          renderDoors(); refreshHotspots();
+          var sk = d.skipped_self + d.skipped_dup, n = d.hotspots.length;
+          toast(n ? 'Kopirano: ' + n + (sk ? ' (preskočeno ' + sk + (d.skipped_self ? ' — ' + d.skipped_self + ' bi vodilo u ovu istu panoramu' : '') + (d.skipped_dup ? (d.skipped_self ? ', ' : ' — ') + d.skipped_dup + ' već postoji ovdje' : '') + ')' : '') + '. Sad ih posloži.' :
+                'Ništa nije kopirano' + (sk ? ' — sve je preskočeno (' + sk + ').' : '.'), n ? 'ok' : 'err');
+          return true;
+        });
+      });
+    $('mBody').innerHTML = (any ? '' : '<p class="hint-sm">Nijedna druga panorama još nema oznaka.</p>') +
+      '<div class="cp-list">' + list.map(function (x, i) {
+        var c = hsCounts(x.id), n = c.floor + c.icon + c.door, f = floor(x.floor_id);
+        return '<label class="cp-it' + (n ? '' : ' off') + '"><input type="radio" name="cpSrc" value="' + x.id + '"' + (n ? '' : ' disabled') + '>' +
+          '<img src="' + esc(x.thumb) + '" alt="" loading="lazy"><span class="cp-t"><b>' + esc(x.name) + '</b><small>' + cntTxt(c) +
+          (f && x.floor_id !== cur.floor_id ? ' · ' + esc(f.name) : '') + '</small></span></label>';
+      }).join('') + '</div>' +
+      '<div class="cp-opt"><label class="check small"><input type="checkbox" name="cpKind" value="floor" checked> Strelice na podu</label>' +
+      '<label class="check small"><input type="checkbox" name="cpKind" value="icon" checked> Natpisi i oznake</label>' +
+      '<label class="check small"><input type="checkbox" name="cpKind" value="door" checked> Prolazi</label></div>' +
+      '<label class="check small"><input type="checkbox" id="cpDup" checked> Preskoči ono što ova panorama već ima (strelicu u istu panoramu ili istu oznaku na istom mjestu)</label>';
+  };
 
   function selectDoor(id, look) {
     if (drawing || placing) return;

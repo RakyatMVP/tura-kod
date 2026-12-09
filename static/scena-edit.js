@@ -751,7 +751,8 @@
     if (document.activeElement !== $('mkInfo')) $('mkInfo').value = h.info || '';
     if (document.activeElement !== $('mkUrl')) $('mkUrl').value = h.url || '';
     $('mkAlways').checked = !!h.label_always;
-    // izgled: oblik
+    // izgled: vrsta (strelica ↔ natpis) i oblik
+    segSet('mkKind', fl ? 'floor' : 'icon');
     var shapes = '';
     if (fl) {
       $('mkShapeT').textContent = 'Strelica';
@@ -847,6 +848,7 @@
       if (toPrem) { lastArrow = data.icon; LS('igni_mk_arrow', data.icon); }
     } else {
       data.style = b.getAttribute('data-st'); toPrem = data.style.indexOf('p-') === 0;
+      if (toPrem) LS('igni_mk_sign', data.style);
       if (toPrem && !RIC_NAME[h.icon] && PREM_LINE.indexOf(h.icon) < 0) data.icon = A2R[h.icon] || 'r-info';
       if (data.style === 'p-plq' && mkMount(h) === 'float' && !isPrem(h)) data.mount = 'wall';
     }
@@ -854,6 +856,22 @@
     if (!toPrem && h.anim === 'still') data.anim = 'none';
     if (toPrem && !isPrem(h) && !COLOR_NAME[h.color] && h.color !== 'brand' && /^(orange|white|dark|blue|green|red|yellow|purple)$/.test(h.color || '')) data.color = defColor();
     saveDoor(h, data);
+  });
+  // pretvaranje: strelica na podu ↔ natpis (09.12.2026) — ostaje kuda vodi, natpis, prelaz, Google, boja (premium); mijenja se oblik i položaj
+  $('mkKind').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'), h = curMk(); if (!b || !h) return;
+    var to = b.getAttribute('data-v'); if (to === h.kind) return;
+    var lon = h.points[0][0], lat = h.points[0][1], keepCol = COLOR_NAME[h.color] || h.color === 'brand', data;
+    if (to === 'icon') {
+      var ps = LS('igni_mk_sign'); if (PS.indexOf(ps) < 0 || ps === 'p-dot' || ps === 'p-plq') ps = 'p-pill';
+      var dd = mkDefaults('z:' + ps);
+      data = { kind: 'icon', style: ps, icon: dd.icon, mount: 'float', anim: 'none', flip: 0, color: keepCol ? h.color : defColor(),
+               points: [[lon, Math.max(lat, -12)]] };              // natpis stoji uspravno, bliže visini očiju
+    } else {
+      data = { kind: 'floor', icon: lastArrow, style: 'bare', mount: 'floor', anim: 'none', flip: 0, color: keepCol ? h.color : defColor(),
+               points: [[lon, Math.min(lat, -22)]], rot: 0 };       // strelica leži na podu
+    }
+    saveDoor(h, data, to === 'icon' ? 'Strelica je pretvorena u natpis — izaberi oblik ispod.' : 'Natpis je pretvoren u strelicu na podu.');
   });
   $('mkAnimP').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'), h = curMk(); if (b && h) saveDoor(h, { anim: b.getAttribute('data-v') }); });
   $('mkSub').addEventListener('change', function () { var h = curMk(); if (h) saveDoor(h, { sub: this.value.trim() }, 'Sačuvano.'); });

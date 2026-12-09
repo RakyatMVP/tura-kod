@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209d'          # cache-buster za css/js
+ASSET_VER = '20261209e'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -2787,10 +2787,22 @@ def api_hotspot_update(hid):
     h = con.execute('SELECT * FROM hotspots WHERE id = ?', (hid,)).fetchone()
     if not h:
         return err('Ne postoji (možda je već obrisano).', 404)
+    d = json_body()
+    kind = h['kind'] or 'door'
+    nk = d.get('kind')
+    if nk and nk != kind:                          # strelica na podu ↔ natpis (09.12.2026); prolaz se ne pretvara
+        if kind not in ('floor', 'icon') or nk not in ('floor', 'icon'):
+            return err('Ova oznaka se ne može pretvoriti.')
+        kind = nk
+        d.setdefault('icon', 'arrow' if kind == 'floor' else 'info')
+        d.setdefault('style', 'bare' if kind == 'floor' else 'badge')
+        d.setdefault('mount', 'floor' if kind == 'floor' else 'float')
     try:
-        f = _hotspot_fields(json_body(), h['tour_id'], h['kind'] or 'door', partial=True)
+        f = _hotspot_fields(d, h['tour_id'], kind, partial=True)
     except UserError as e:
         return err(str(e))
+    if kind != (h['kind'] or 'door'):
+        f['kind'] = kind
     if f.get('target_id') == h['scene_id']:
         return err('Ne može voditi u istu panoramu.')
     if f:

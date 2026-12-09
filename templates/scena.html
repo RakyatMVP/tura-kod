@@ -226,7 +226,7 @@
             </label>
             <label class="field"><span>Prelaz</span><select class="input" id="mkTrans"><option value="">Kao u turi</option><option value="walk">Hod naprijed — pogled ravno</option><option value="aim">Let naprijed — pravo ka oznaci</option></select></label>
             <label class="check small" title="Kad je štiklirano, i na Google Street View-u iz ove panorame vodi strelica u izabranu panoramu."><input type="checkbox" id="mkGsv"> Strelica na Google mapi</label>
-            <label class="check small" title="Kad izabereš kuda strelica vodi, u toj panorami se sama napravi strelica nazad (ako je tamo još nema). Brisanje ne dira drugu panoramu."><input type="checkbox" id="mkAutoBack"> Odmah napravi i strelicu nazad</label>
+            <label class="field" title="Šta da se desi kad izabereš kuda strelica vodi, a u toj panorami još nema strelice nazad. Brisanje nikad ne dira drugu panoramu."><span>Strelica nazad u drugoj panorami</span><select class="input" id="mkBackMode"><option value="ask">Pitaj me svaki put</option><option value="auto">Napravi je odmah, bez pitanja</option><option value="off">Ne pravi je</option></select></label>
             <button class="btn sm block-sm back-btn" id="mkBack" hidden><svg class="ic"><use href="#i-back"/></svg><span id="mkBackTxt">Napravi strelicu nazad</span></button>
           </div>
           <label class="field" id="mkInfoRow"><span>Tekst kartice</span><textarea class="input" id="mkInfo" rows="4" maxlength="2000" placeholder="npr. Pizza se peče u peći na drva, na 450 °C…"></textarea></label>

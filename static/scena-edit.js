@@ -42,14 +42,19 @@
   function r1(x) { return Math.round(x * 10) / 10; }
 
   // modal (samo potvrde)
-  var modalSubmit = null;
+  var modalSubmit = null, CANCEL_TXT = $('mCancel').textContent;
   function confirmBox(title, sub, okText, fn) {
     $('mTitle').textContent = title; $('mSub').textContent = sub || ''; $('mSub').hidden = !sub;
     $('mBody').innerHTML = ''; $('mErr').hidden = true;
     $('mOk').textContent = okText; $('mOk').className = 'btn danger'; $('mOk').disabled = false;
     modalSubmit = fn; $('modalBack').hidden = false; setTimeout(function () { $('mOk').focus(); }, 30);
   }
-  function closeModal() { $('modalBack').hidden = true; modalSubmit = null; }
+  // pitanje sa Da / Ne (dugme nije crveno) — 09.12.2026
+  function askBox(title, sub, okText, noText, fn) {
+    confirmBox(title, sub, okText, fn);
+    $('mOk').className = 'btn primary'; $('mCancel').textContent = noText || 'Ne';
+  }
+  function closeModal() { $('modalBack').hidden = true; modalSubmit = null; $('mCancel').textContent = CANCEL_TXT; }
   $('mCancel').onclick = closeModal;
   $('modalBack').addEventListener('mousedown', function (e) { if (e.target === $('modalBack')) closeModal(); });
   $('modal').addEventListener('submit', function (e) {
@@ -911,7 +916,7 @@
     var tid = this.value ? parseInt(this.value, 10) : null, data = { target_id: tid };
     var t = tid ? scene(tid) : null, oldT = h.target_id ? scene(h.target_id) : null;
     if (t && (!h.label || (oldT && h.label === oldT.name))) { data.label = t.name; $('mkLabel').value = t.name; }
-    saveDoor(h, data, 'Sačuvano.').then(function (ok) { if (ok && t) autoBack(h); });
+    saveDoor(h, data, 'Sačuvano.').then(function (ok) { if (ok && t) offerBack(h); });
   };
   $('mkArrive').onchange = function () { var h = curMk(); if (h) saveDoor(h, { arrive: this.value }, 'Sačuvano.'); };
   $('mkTrans').onchange = function () { var h = curMk(); if (h) saveDoor(h, { trans: this.value || null }, 'Prelaz sačuvan — probaj „Prođi“.'); };
@@ -1116,16 +1121,32 @@
   // ───────── automatska strelica nazad (09.12.2026): čim strelica dobije cilj, u cilju se (u pozadini) napravi strelica nazad.
   // Pravac: sa plana / iz smjera obje panorame; ako se ne zna — suprotno od ove strelice (kao da je kamera okrenuta isto).
   // Nikola je pomjera na tačno mjesto; brisanje strelice NE briše strelicu nazad.
-  var AB_KEY = 'tura.autoBack';
-  function autoBackOn() { try { return localStorage.getItem(AB_KEY) !== '0'; } catch (e) { return true; } }
-  $('mkAutoBack').checked = autoBackOn();
-  $('mkAutoBack').onchange = function () {
-    try { localStorage.setItem(AB_KEY, this.checked ? '1' : '0'); } catch (e) {}
-    toast(this.checked ? 'Strelica nazad će se praviti sama.' : 'Strelica nazad se više ne pravi sama (dugme „Napravi strelicu nazad“ ostaje).');
-    var h = curMk(); if (this.checked && h) autoBack(h);
+  // Način (u browseru): ask = pitaj svaki put (podrazumijevano), auto = odmah bez pitanja, off = ne pravi
+  var BM_KEY = 'tura.backMode';
+  function backMode() {
+    try { var m = localStorage.getItem(BM_KEY); if (m === 'ask' || m === 'auto' || m === 'off') return m; } catch (e) {}
+    return 'ask';
+  }
+  $('mkBackMode').value = backMode();
+  $('mkBackMode').onchange = function () {
+    var m = this.value;
+    try { localStorage.setItem(BM_KEY, m); } catch (e) {}
+    toast(m === 'ask' ? 'Pitaću te svaki put da li da napravim strelicu nazad.' :
+          m === 'auto' ? 'Strelica nazad će se praviti sama, bez pitanja.' : 'Strelica nazad se ne pravi sama (dugme „Napravi strelicu nazad“ ostaje).');
   };
+  function backWanted(h) {
+    return h && isMk(h) && (h.action || 'scene') === 'scene' && h.target_id && h.target_id !== cur.id && !hasBack(h) && scene(h.target_id);
+  }
+  function offerBack(h) {                            // posle izbora cilja
+    if (!backWanted(h)) return;
+    var m = backMode(); if (m === 'off') return;
+    if (m === 'auto') return autoBack(h);
+    var t = scene(h.target_id);
+    askBox('Napraviti i strelicu nazad?', 'U panorami „' + t.name + '“ napraviću strelicu istog izgleda koja vodi nazad u „' + cur.name + '“. Posle je samo pomjeriš na tačno mjesto.',
+      'Da, napravi', 'Ne', function () { autoBack(h); return true; });
+  }
   function autoBack(h) {
-    if (!autoBackOn() || !h || !isMk(h) || (h.action || 'scene') !== 'scene' || !h.target_id || h.target_id === cur.id || hasBack(h)) return;
+    if (!backWanted(h)) return;
     var t = scene(h.target_id), from = cur; if (!t) return;
     var yawBack = backYaw(h, from, t);
     if (yawBack == null) { var c = hsCenter(h); yawBack = V.panoToWorld(c.lon, c.lat).yaw + 180; }

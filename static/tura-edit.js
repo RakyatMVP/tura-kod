@@ -724,7 +724,10 @@
                 : '<span class="tag warn">Nije na rasporedu</span>');
       return '<div class="sc-item' + (s.id === sel ? ' sel' : '') + (placed ? '' : ' unplaced') + (placing === s.id ? ' placing' : '') +
           '" data-id="' + s.id + '" draggable="true">' +
-        '<div class="sc-thumb"><img src="' + esc(s.thumb) + '" alt="" loading="lazy" draggable="false"><span>' + n + '</span></div>' +
+        '<div class="sc-thumb"><img src="' + esc(s.thumb) + '" alt="" loading="lazy" draggable="false"><span>' + n + '</span>' +
+          // pregled 360° u novom tabu (09.12.2026) — javna tura otvorena baš na ovoj panorami (admin vidi i neobjavljenu)
+          '<a class="sc-view" href="' + P + '/t/' + esc(T.code) + '#s=' + s.id + '" target="_blank" rel="noopener" draggable="false" title="Pregled 360° u novom tabu">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="2"/></svg></a></div>' +
         '<div class="sc-info"><div class="sc-name-row"><div class="sc-name" title="Dvaput klikni za preimenovanje' + (s.src_name ? ' · fajl: ' + esc(s.src_name) : '') + '">' + esc(s.name) + '</div>' +
           '<button class="icon-btn ren" data-act="rename" title="Preimenuj"><svg><use href="#i-edit"/></svg></button></div><div class="sc-sub">' + sub + '</div></div>' +
         (placed ? '' : '<button class="icon-btn pin" data-act="place" title="Postavi na plan"><svg><use href="#i-pin"/></svg></button>') +
@@ -746,6 +749,7 @@
   });
   $('scList').addEventListener('click', function (e) {
     var it = e.target.closest('.sc-item'); if (!it) return;
+    if (e.target.closest('.sc-view')) return;                // pregled 360° — link sam otvara novi tab
     var id = parseInt(it.getAttribute('data-id'), 10);
     var b = e.target.closest('button[data-act]');
     if (b && b.getAttribute('data-act') === 'menu') { openMenu(id, b); return; }

@@ -1146,3 +1146,9 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .lock-btn .shk { transform: translate(3.5px, -1.5px) rotate(18deg); transform-origin: 15.5px 10.5px; transition: transform .2s; }
 .lock-btn.on { background: rgba(255,179,107,.16); border-color: #ffb36b; color: #ffcf9a; }
 .lock-btn.on .shk { transform: none; }
+
+/* pregled 360° na sličici panorame (09.12.2026) */
+.sc-view { position: absolute; right: 3px; bottom: 3px; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: rgba(12,14,17,.78); color: #fff; border: 1px solid rgba(255,255,255,.18); transition: background .15s, transform .15s; }
+.sc-view svg { width: 15px; height: 15px; }
+.sc-view:hover { background: var(--accent, #ff7a2e); border-color: transparent; transform: scale(1.08); }
+.sc-view:focus-visible { outline: 2px solid #ffb36b; outline-offset: 1px; }

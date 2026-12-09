@@ -1931,5 +1931,10 @@
                       /* premium (01.12.2026) */
                       RIC: RIC, PFLOOR: PFLOOR, PSTYLES: PSTYLES, PNEW: PNEW, FLIPS: FLIPS, PREM_C: PREM_C, premTile: premTile, premPal: premPal, setBrand: setBrand,
                       getBrand: function () { return BRAND; }, injectCss: injectCss,
+                      /* pravac (yaw, pitch) → tačka na slici neke DRUGE panorame sa njenom ispravkom horizonta (09.12.2026, strelica nazad) */
+                      worldToPanoOf: function (yaw, pitch, c) {
+                        c = c || {}; var R = mul(mul(rotY(+c.pan || 0), rotX(+c.tilt || 0)), rotZ(+c.roll || 0)), ll = lonLatOf(mtv(R, dirOf(yaw, pitch)));
+                        return { lon: ll[0], lat: ll[1] };
+                      },
                       isPrem: function (h) { return !!(h && ((h.kind === 'floor' && PFLOOR[h.icon]) || (h.kind === 'icon' && PSTYLES[h.style]))); } };
 })(window);

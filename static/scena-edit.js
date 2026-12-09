@@ -30,9 +30,14 @@
     });
   }
   var toastT;
-  function toast(msg, kind) {
+  function toast(msg, kind, act) {
     var t = $('toast'); t.textContent = msg; t.className = 'toast show ' + (kind || 'ok');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast ' + (kind || 'ok'); }, 2600);
+    if (act) {                                       // dugme u poruci (npr. „Idi i provjeri“)
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = act.txt;
+      b.onclick = function () { t.className = 'toast ' + (kind || 'ok'); act.fn(); };
+      t.appendChild(document.createTextNode(' ')); t.appendChild(b);
+    }
+    clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast ' + (kind || 'ok'); }, act ? 7000 : 2600);
   }
   function r1(x) { return Math.round(x * 10) / 10; }
 
@@ -888,7 +893,7 @@
     var tid = this.value ? parseInt(this.value, 10) : null, data = { target_id: tid };
     var t = tid ? scene(tid) : null, oldT = h.target_id ? scene(h.target_id) : null;
     if (t && (!h.label || (oldT && h.label === oldT.name))) { data.label = t.name; $('mkLabel').value = t.name; }
-    saveDoor(h, data, 'Sačuvano.');
+    saveDoor(h, data, 'Sačuvano.').then(function (ok) { if (ok && t) autoBack(h); });
   };
   $('mkArrive').onchange = function () { var h = curMk(); if (h) saveDoor(h, { arrive: this.value }, 'Sačuvano.'); };
   $('mkTrans').onchange = function () { var h = curMk(); if (h) saveDoor(h, { trans: this.value || null }, 'Prelaz sačuvan — probaj „Prođi“.'); };
@@ -1054,23 +1059,33 @@
   function planDims(f) {
     return f && f.plan_url ? [f.plan_w, f.plan_h] : [GRID_W, Math.round(GRID_W * ((f && f.area_h) || 25) / ((f && f.area_w) || 40))];
   }
-  function makeBackArrow(h) {
-    var t = h.target_id ? scene(h.target_id) : null; if (!t) return;
-    var from = cur, c = hsCenter(h), w = V.panoToWorld(c.lon, c.lat), yawBack = null;
+  // pravac strelice nazad u ciljnoj panorami t (yaw u njenom svijetu) ili null ako se ne zna
+  function backYaw(h, from, t) {
+    var c = hsCenter(h), w = V.panoToWorld(c.lon, c.lat);
     if (from.x != null && t.x != null && t.plan_offset != null && from.floor_id === t.floor_id) {
       var dm = planDims(floor(t.floor_id)), dx = (from.x - t.x) * dm[0], dy = (from.y - t.y) * dm[1];
-      if (Math.hypot(dx, dy) > 1) yawBack = Math.atan2(dx, -dy) * 180 / Math.PI - t.plan_offset;
+      if (Math.hypot(dx, dy) > 1) return Math.atan2(dx, -dy) * 180 / Math.PI - t.plan_offset;
     }
-    if (yawBack == null && from.plan_offset != null && t.plan_offset != null) yawBack = w.yaw + from.plan_offset - t.plan_offset + 180;
+    if (from.plan_offset != null && t.plan_offset != null) return w.yaw + from.plan_offset - t.plan_offset + 180;
+    return null;
+  }
+  function backBody(h, from, t, yawBack) {
+    var mount = mkMount(h), pitch = mount === 'floor' ? -28 : -4;
+    var p = IgniPano.worldToPanoOf(yawBack, pitch, { tilt: t.tilt || 0, roll: t.roll || 0 });
+    var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
+    ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num', 'trans'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
+    if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip ? 0 : 1;          // nazad = na drugu stranu
+    return body;
+  }
+  function hasBack(h) { return T.hotspots.some(function (x) { return x.scene_id === h.target_id && x.target_id === h.scene_id; }); }
+  function makeBackArrow(h) {
+    var t = h.target_id ? scene(h.target_id) : null; if (!t) return;
+    var from = cur, yawBack = backYaw(h, from, t);
     goThrough(h).then(function () {
       if (cur !== t) return;
       if (yawBack == null) yawBack = V.getView().yaw + 180;
-      var mount = mkMount(h), pitch = mount === 'floor' ? -28 : -4;
-      var p = V.worldToPano(yawBack, pitch);
-      var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
-      ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num', 'trans'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
-      if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip ? 0 : 1;          // nazad = na drugu stranu
-      api('POST', '/scenes/' + t.id + '/hotspots', body).then(function (r) {
+      var mount = mkMount(h);
+      api('POST', '/scenes/' + t.id + '/hotspots', backBody(h, from, t, yawBack)).then(function (r) {
         if (!r.ok) return toast(r.error, 'err');
         T.hotspots.push(r.hotspot); sel = r.hotspot.id; applyPo(r); renderDoors(); refreshHotspots();
         V.animateTo({ yaw: yawBack, pitch: mount === 'floor' ? -22 : 0 }, 600);
@@ -1079,6 +1094,37 @@
     });
   }
   $('mkBack').onclick = function () { var h = curMk(); if (h) makeBackArrow(h); };
+
+  // ───────── automatska strelica nazad (09.12.2026): čim strelica dobije cilj, u cilju se (u pozadini) napravi strelica nazad.
+  // Pravac: sa plana / iz smjera obje panorame; ako se ne zna — suprotno od ove strelice (kao da je kamera okrenuta isto).
+  // Nikola je pomjera na tačno mjesto; brisanje strelice NE briše strelicu nazad.
+  var AB_KEY = 'tura.autoBack';
+  function autoBackOn() { try { return localStorage.getItem(AB_KEY) !== '0'; } catch (e) { return true; } }
+  $('mkAutoBack').checked = autoBackOn();
+  $('mkAutoBack').onchange = function () {
+    try { localStorage.setItem(AB_KEY, this.checked ? '1' : '0'); } catch (e) {}
+    toast(this.checked ? 'Strelica nazad će se praviti sama.' : 'Strelica nazad se više ne pravi sama (dugme „Napravi strelicu nazad“ ostaje).');
+    var h = curMk(); if (this.checked && h) autoBack(h);
+  };
+  function autoBack(h) {
+    if (!autoBackOn() || !h || !isMk(h) || (h.action || 'scene') !== 'scene' || !h.target_id || h.target_id === cur.id || hasBack(h)) return;
+    var t = scene(h.target_id), from = cur; if (!t) return;
+    var yawBack = backYaw(h, from, t);
+    if (yawBack == null) { var c = hsCenter(h); yawBack = V.panoToWorld(c.lon, c.lat).yaw + 180; }
+    api('POST', '/scenes/' + t.id + '/hotspots', backBody(h, from, t, yawBack)).then(function (r) {
+      if (!r.ok) return toast('Strelica nazad nije napravljena: ' + r.error, 'err');
+      var nh = r.hotspot;
+      T.hotspots.push(nh); applyPo(r); renderDoors(); refreshHotspots();
+      toast('Napravljena je i strelica nazad u „' + t.name + '“.', 'ok', { txt: 'Idi i provjeri', fn: function () {
+        goThrough(h).then(function () {
+          if (cur !== t) return;
+          sel = nh.id; renderDoors(); refreshHotspots();
+          var c2 = hsCenter(nh), w2 = V.panoToWorld(c2.lon, c2.lat);
+          V.animateTo({ yaw: w2.yaw, pitch: Math.max(-55, Math.min(30, w2.pitch)) }, 600);
+        });
+      } });
+    });
+  }
   // isti izgled na sve iste oznake u turi
   $('mkApplyAll').onclick = function () {
     var h = curMk(); if (!h) return;

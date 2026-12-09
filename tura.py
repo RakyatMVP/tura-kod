@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209g'          # cache-buster za css/js
+ASSET_VER = '20261209h'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -2573,7 +2573,7 @@ HS_ICONS = ('arrow-up', 'arrow-right', 'arrow-left', 'arrow-down', 'arrow-ur', '
             # premium ikone za restorane / ugostiteljstvo (01.12.2026)
             'r-restoran', 'r-vino', 'r-bar', 'r-kafa', 'r-terasa', 'r-kuhinja', 'r-vip', 'r-wc', 'r-recepcija', 'r-meni',
             'r-djeca', 'r-parking', 'r-ulaz', 'r-izlaz', 'r-lift', 'r-stepenice', 'r-info', 'r-muzika', 'r-proslava',
-            'r-rostilj', 'r-desert', 'r-pogled', 'r-wifi', 'r-dron')
+            'r-rostilj', 'r-desert', 'r-pogled', 'r-wifi', 'r-dron', 'r-wc-m', 'r-wc-z')
 HS_COLORS = ('orange', 'white', 'dark', 'blue', 'green', 'red', 'yellow', 'purple',
              # premium boje (01.12.2026); 'brand' = boja brenda ture (tours.ui.brand)
              'gold', 'graphite', 'voli', 'bordo', 'copper', 'rose', 'emerald', 'navy', 'sage', 'brand')

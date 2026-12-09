@@ -156,7 +156,7 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitTiles(document); });
   var CL_STYLES = [['badge', 'Pun krug'], ['ring', 'Prsten'], ['bare', 'Samo znak']];
   var RIC_NAME = { 'r-restoran': 'Restoran', 'r-vino': 'Vino', 'r-bar': 'Bar', 'r-kafa': 'Kafa', 'r-terasa': 'Terasa', 'r-kuhinja': 'Kuhinja',
-                   'r-vip': 'Privatna sala', 'r-wc': 'Toalet', 'r-recepcija': 'Recepcija', 'r-meni': 'Meni', 'r-djeca': 'Dječiji kutak',
+                   'r-vip': 'Privatna sala', 'r-wc': 'Toalet', 'r-wc-m': 'Muški toalet', 'r-wc-z': 'Ženski toalet', 'r-recepcija': 'Recepcija', 'r-meni': 'Meni', 'r-djeca': 'Dječiji kutak',
                    'r-parking': 'Parking', 'r-ulaz': 'Ulaz', 'r-izlaz': 'Izlaz', 'r-lift': 'Lift', 'r-stepenice': 'Stepenice', 'r-info': 'Info',
                    'r-muzika': 'Živa muzika', 'r-proslava': 'Proslave', 'r-rostilj': 'Roštilj', 'r-desert': 'Deserti', 'r-pogled': 'Pogled', 'r-wifi': 'WiFi', 'r-dron': 'Dron' };
   var RICS = Object.keys(RIC_NAME);

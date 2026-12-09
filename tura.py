@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209b'          # cache-buster za css/js
+ASSET_VER = '20261209c'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -2497,7 +2497,7 @@ def api_scene_update(sid):
     try:
         if 'view_yaw' in d or 'view_pitch' in d or 'view_fov' in d:
             con.execute('UPDATE scenes SET view_yaw = ?, view_pitch = ?, view_fov = ? WHERE id = ?',
-                        (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 4, 150), sid))
+                        (fnum('view_yaw', -360, 360), fnum('view_pitch', -90, 90), fnum('view_fov', 1, 150), sid))
         if 'view_lock' in d:
             con.execute('UPDATE scenes SET view_lock = ? WHERE id = ?', (1 if d.get('view_lock') else 0, sid))
         if 'turn' in d:                                      # brzina okretanja za ovu sliku ('' / null = kao tura)
@@ -2510,7 +2510,7 @@ def api_scene_update(sid):
                 con.execute('UPDATE scenes SET view2_yaw = NULL, view2_pitch = NULL, view2_fov = NULL WHERE id = ?', (sid,))
             else:
                 con.execute('UPDATE scenes SET view2_yaw = ?, view2_pitch = ?, view2_fov = ? WHERE id = ?',
-                            (fnum('view2_yaw', -360, 360), fnum('view2_pitch', -90, 90), fnum('view2_fov', 4, 150), sid))
+                            (fnum('view2_yaw', -360, 360), fnum('view2_pitch', -90, 90), fnum('view2_fov', 1, 150), sid))
         if 'tilt' in d or 'roll' in d:
             con.execute('UPDATE scenes SET tilt = ?, roll = ? WHERE id = ?',
                         (fnum('tilt', -180, 180), fnum('roll', -180, 180), sid))

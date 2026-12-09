@@ -1675,12 +1675,13 @@
       request(); emit('view', getView());
     }
     // najjači zum: obične panorame 30°; vrlo velike (pločice preko 16384 px, npr. dron tele 50k) dublje — dok najveći
-    // nivo ne bude ~1,5× uvećan na ekranu, najviše do 4° (09.12.2026). fov je vertikalni, a gustina se mjeri horizontalno.
+    // nivo ne bude ~4× uvećan na ekranu, najviše do 1° (09.12.2026, Nikola: „rezolucija je ludilo, hoću mnogo više zuma“).
+    // fov je vertikalni, a gustina se mjeri horizontalno.
     function fovLo() {
       var M = S.mr, top = M && M.levels && M.levels.length ? M.levels[M.levels.length - 1] : 0;
       if (top <= 16384) return FOV_MIN;
-      var W = S.W || 1200, H = S.H || 750, tx = Math.PI * W * (S.dpr || 1) / (top * 1.5), t = W >= H ? tx * H / W : tx;
-      return Math.max(4, Math.min(FOV_MIN, 2 * Math.atan(t) * 180 / Math.PI));
+      var W = S.W || 1200, H = S.H || 750, tx = Math.PI * W * (S.dpr || 1) / (top * 4), t = W >= H ? tx * H / W : tx;
+      return Math.max(1, Math.min(FOV_MIN, 2 * Math.atan(t) * 180 / Math.PI));
     }
     function getView() { return { yaw: S.yaw, pitch: S.pitch, fov: S.fov }; }
     function stopAnim() { if (S.anim) { cancelAnimationFrame(S.anim.raf); var r = S.anim.resolve; S.anim = null; r(); } }

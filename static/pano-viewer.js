@@ -568,15 +568,17 @@
           '<div class="in">' + tx + (go ? '<span class="rw"><i></i>' + ar(16) + '<i></i></span>' : '') + '</div>'; break;
     }
     var extra = style === 'p-dist' ? ' gl rimx' : '';
-    return '<div class="ipz-s ipz-' + style.slice(2) + extra + (o.flip ? ' ipz-l' : '') + '">' + h + '</div>';
+    return '<div class="ipz-s ipz-' + style.slice(2) + extra + dirCls(o.flip) + '">' + h + '</div>';
   }
+  // smjer natpisa: 0 = desno, 1 = lijevo (ogledalo), 2 = pravo (strelica gore; 09.12.2026)
+  function dirCls(f) { return f == 2 ? ' ipz-u' : (f ? ' ipz-l' : ''); }
   function premSignHtml(style, icon, label, sub, action, o) {
     if (PNEW[style]) return premSign2(style, icon, label, sub, action, o);
     if (style === 'p-dot') return '<div class="ipz-dot"></div>';
     if (style === 'p-pill') {
       var em = sub != null && sub !== '' ? sub : ({ scene: 'Dalje', info: 'Info', url: 'Link' }[action || 'scene'] || '');
       var ar = action === 'url' ? 'M7 17L17 7M9 7h8v8' : (action === 'info' || action === 'none' ? '' : 'M5 12h14M13 6l6 6-6 6');
-      return '<div class="ipz-pill' + (o && o.flip ? ' ipz-l' : '') + '"><span class="ci">' + premIcon(icon, 'var(--ci)', 1.8) + '</span><span class="tx">' +
+      return '<div class="ipz-pill' + dirCls(o && o.flip) + '"><span class="ci">' + premIcon(icon, 'var(--ci)', 1.8) + '</span><span class="tx">' +
         (em ? '<em>' + escT(em) + '</em>' : '') + '<b>' + escT(label || 'Dalje') + '</b></span>' +
         (ar ? '<svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ar + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') + '</div>';
     }
@@ -635,6 +637,18 @@
     '.ipz-s *{box-sizing:border-box}',
     '.ipz-s .nf{display:inline-block}',
     '.ipz-l{transform:scaleX(-1)}',
+    /* pravo (09.12.2026): raspored kao „desno“, a strelica se okrene gore i lagano „diše“ gore-dolje */
+    '.ipz-u .ar svg{transform:rotate(-90deg)}',
+    '.ipz-u .ar.bk svg{transform:rotate(90deg)}',
+    '.ipz-s.ipz-u .ar,.ipz-s.ipz-u .ar.bk{animation-name:ipzNudgeU}',
+    '@keyframes ipzNudgeU{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}',
+    '.ipz-pill.ipz-u svg.ar{transform:rotate(-90deg);animation-name:ipzNudgeUP}',
+    '@keyframes ipzNudgeUP{0%,100%{transform:rotate(-90deg) translateX(0)}50%{transform:rotate(-90deg) translateX(4px)}}',
+    '.ipz-stamp.ipz-u{flex-direction:column-reverse;gap:8px}',
+    '.ipz-stamp.ipz-u .pt{transform:rotate(-90deg);animation-name:ipzNudgeUP}',
+    '.ipz-post.ipz-u .pl{clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px)}',
+    '.ipz-post.ipz-u .in{padding:0 20px 0 12px;clip-path:polygon(7.4px 0,calc(100% - 7.4px) 0,100% 7.4px,100% calc(100% - 7.4px),calc(100% - 7.4px) 100%,7.4px 100%,0 calc(100% - 7.4px),0 7.4px)}',
+    '.ipz-text.ipz-u .rl{justify-content:center}.ipz-text.ipz-u .rl i{display:none}',
     '.ipz-l .nf{transform:scaleX(-1)}',
     '.ipz-s svg{display:block;overflow:visible}',
     '.ipz-s em{display:block;font:700 10.5px/1.3 "IgniSans",system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.18em;text-transform:uppercase;font-style:normal;color:var(--icn)}',
@@ -1367,7 +1381,7 @@
       var prem = !!(pf || ps);
       var style = fk ? 'bare' : (h.style || 'badge');
       var icon = fk ? (SHAPES[h.icon] || pf ? h.icon : 'arrow') : (h.icon || 'info'), anim = h.anim || 'none', scale = h.scale || 1, rot = h.rot || 0;
-      var key = (fk ? 'S' : 'I') + icon + '|' + h.color + '|' + style + (prem ? '|' + (BRAND || '') + '|' + (ps ? (h.label || '') + '|' + (h.sub || '') + '|' + (h.action || '') + '|' + (h.flip ? 1 : 0) + '|' + (h.num || '') : '') : '');
+      var key = (fk ? 'S' : 'I') + icon + '|' + h.color + '|' + style + (prem ? '|' + (BRAND || '') + '|' + (ps ? (h.label || '') + '|' + (h.sub || '') + '|' + (h.action || '') + '|' + (h.flip == 2 ? 2 : (h.flip ? 1 : 0)) + '|' + (h.num || '') : '') : '');
       if (b._key !== key) {
         b._key = key; b._sz = null;
         if (pf) b.innerHTML = premFloorSvg(icon);
@@ -1881,7 +1895,7 @@
                    mount: h.mount || 'float', scale: h.scale || ({ s: 0.75, m: 1, l: 1.3 }[h.size] || 1), wall: h.wall || 0,
                    anim: h.anim || 'none', style: h.style || 'badge', opacity: h.opacity != null ? h.opacity : 1,
                    doorStyle: (h.kind || 'door') === 'door' && h.opacityH != null, opacityH: h.opacityH, edge: h.edge || 'hover',
-                   sub: h.sub || '', action: h.action || 'scene', flip: !!h.flip, num: h.num || '',
+                   sub: h.sub || '', action: h.action || 'scene', flip: h.flip == 2 ? 2 : !!h.flip, num: h.num || '',
                    _path: o._path, _lab: o._lab, _ico: o._ico };
         });
         request();

@@ -750,7 +750,7 @@
     $('mkNum').placeholder = style === 'p-dist' ? 'npr. 12' : 'npr. 61';
     if (document.activeElement !== $('mkNum')) $('mkNum').value = h.num || '';
     $('mkFlipRow').hidden = fl || !hasDir(style);
-    segSet('mkFlip', h.flip ? 'l' : 'r');
+    segSet('mkFlip', h.flip == 2 ? 'u' : (h.flip ? 'l' : 'r'));
     if (document.activeElement !== $('mkLabel')) $('mkLabel').value = h.label || '';
     if (document.activeElement !== $('mkSub')) $('mkSub').value = h.sub || '';
     if (document.activeElement !== $('mkInfo')) $('mkInfo').value = h.info || '';
@@ -884,8 +884,8 @@
   $('mkNum').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('mkFlip').addEventListener('click', function (e) {
     var b = e.target.closest('[data-v]'), h = curMk(); if (!b || !h) return;
-    var f = b.getAttribute('data-v') === 'l';
-    if (!!h.flip !== f) saveDoor(h, { flip: f ? 1 : 0 }, f ? 'Natpis je okrenut — strelica pokazuje lijevo.' : 'Strelica pokazuje desno.');
+    var v = b.getAttribute('data-v'), f = v === 'u' ? 2 : (v === 'l' ? 1 : 0), now = h.flip == 2 ? 2 : (h.flip ? 1 : 0);
+    if (now !== f) saveDoor(h, { flip: f }, f === 2 ? 'Strelica pokazuje pravo.' : (f ? 'Natpis je okrenut — strelica pokazuje lijevo.' : 'Strelica pokazuje desno.'));
   });
   $('mkSub').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('mkMount').addEventListener('click', function (e) {
@@ -1097,7 +1097,7 @@
     var p = IgniPano.worldToPanoOf(yawBack, pitch, { tilt: t.tilt || 0, roll: t.roll || 0 });
     var body = { kind: h.kind, points: [[p.lon, p.lat]], target_id: from.id, label: from.name, arrive: 'auto', action: 'scene', rot: 0 };
     ['icon', 'color', 'style', 'mount', 'anim', 'scale', 'opacity', 'size', 'label_always', 'gsv', 'wall', 'sub', 'num', 'trans'].forEach(function (k) { if (h[k] !== undefined) body[k] = h[k]; });
-    if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip ? 0 : 1;          // nazad = na drugu stranu
+    if (h.kind === 'icon' && hasDir(h.style)) body.flip = h.flip == 2 ? 2 : (h.flip ? 0 : 1);   // nazad = na drugu stranu (pravo ostaje pravo)
     return body;
   }
   function hasBack(h) { return T.hotspots.some(function (x) { return x.scene_id === h.target_id && x.target_id === h.scene_id; }); }

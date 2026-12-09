@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209f'          # cache-buster za css/js
+ASSET_VER = '20261209g'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -1723,7 +1723,7 @@ def hotspot_json(h):
                     'anim': h['anim'] or ('pulse' if (h['icon'] == 'dot' and k == 'icon') else 'none'),
                     'style': h['style'] or ('bare' if k == 'floor' else 'badge'),
                     'opacity': h['opacity'] if h['opacity'] else 1.0,
-                    'sub': h['sub'] or '', 'flip': bool(h['flip']), 'num': h['num'] or ''})
+                    'sub': h['sub'] or '', 'flip': int(h['flip'] or 0), 'num': h['num'] or ''})
     return out
 
 
@@ -2739,7 +2739,8 @@ def _hotspot_fields(d, tour_id, kind, partial=False):
     if not partial or 'sub' in d:
         f['sub'] = clean_text(d.get('sub'), 40)
     if not partial or 'flip' in d:
-        f['flip'] = 1 if d.get('flip') else 0
+        fv = d.get('flip')                          # 0 = desno, 1 = lijevo (ogledalo), 2 = pravo (09.12.2026)
+        f['flip'] = 2 if fv in (2, '2') else (1 if fv else 0)
     if not partial or 'num' in d:
         f['num'] = clean_text(d.get('num'), 6)
     return f

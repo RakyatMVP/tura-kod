@@ -1189,3 +1189,6 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 .cp-opt { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; }
 .door-row.copied { box-shadow: inset 3px 0 0 var(--accent); }
 .door-row.copied .dr-main b::after { content: "kopija"; margin-left: 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+
+/* „⋯“ → Preuzmi original (11.12.2026) */
+.pop .pop-hint { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

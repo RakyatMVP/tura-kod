@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261209i'          # cache-buster za css/js
+ASSET_VER = '20261211a'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -1267,6 +1267,31 @@ def api_originals_info(tid):
         return err('Tura ne postoji.', 404)
     items, notes, total = _originals_list(tid)
     return jsonify(ok=True, n=len(items), bytes=total, notes=notes)
+
+
+@app.route(PREFIX + '/api/scenes/<int:sid>/original', methods=['GET'])
+@api_login_required
+def api_scene_original(sid):
+    """Original jedne panorame (11.12.2026: „⋯“ → Preuzmi original). Ime fajla = kako je ubačen."""
+    con = db()
+    s = con.execute('SELECT * FROM scenes WHERE id = ?', (sid,)).fetchone()
+    if not s:
+        return err('Panorama ne postoji.', 404)
+    d = os.path.join(tour_dir(s['tour_id']), s['dir'])
+    fn = s['orig_file'] if s['orig_file'] and os.path.isfile(os.path.join(d, s['orig_file'])) else None
+    if not fn:
+        if not os.path.isfile(os.path.join(d, 'web.jpg')):
+            return err('Za ovu panoramu nema slike na serveru.', 404)
+        fn = 'web.jpg'                                 # stare panorame bez originala → bar web verzija
+    ext = os.path.splitext(fn)[1].lower() or '.jpg'
+    base = os.path.splitext(s['src_name'] or '')[0] or s['name']
+    name = _safe_fn(base, 'panorama') + ('' if fn != 'web.jpg' else ' (web)') + ext
+    sz = os.path.getsize(os.path.join(d, fn))
+    audit('scene_download', 'Preuzeo original panorame „%s“ (%.0f MB) — tura „%s“' % (s['name'], sz / 1048576.0, get_tour(s['tour_id'])['name']))
+    con.commit()
+    resp = send_from_directory(d, fn, as_attachment=True, download_name=name, max_age=0)
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
 
 
 @app.route(PREFIX + '/api/tours/<int:tid>/originals.zip', methods=['GET'])

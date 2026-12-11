@@ -808,6 +808,7 @@
                    : '<button data-m="place"><svg><use href="#i-pin"/></svg>Postavi na plan</button>') +
       (others.length ? '<button data-m="move"><svg><use href="#i-plan"/></svg>Prebaci na drugu etažu</button>' : '') +
       '<button data-m="info"><svg><use href="#i-plan"/></svg>Podaci o slici</button>' +
+      '<button data-m="dl"><svg><use href="#i-dl"/></svg>Preuzmi original' + (s.bytes ? ' <small class="pop-hint">' + mb(s.bytes) + '</small>' : '') + '</button>' +
       '<div class="pop-sep"></div>' +
       '<button data-m="del" class="danger"><svg><use href="#i-trash"/></svg>Obriši</button>';
     pop.hidden = false;
@@ -865,6 +866,12 @@
           });
         }
       });
+    }
+    if (m === 'dl') {                                  // 11.12.2026: original jedne panorame
+      var a = document.createElement('a');
+      a.href = P + '/api/scenes/' + s.id + '/original'; a.setAttribute('download', '');
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Preuzimanje originala „' + s.name + '“ je krenulo' + (s.bytes > 50 * 1048576 ? ' (' + mb(s.bytes) + ' — prati ga u browseru, Preuzimanja)' : '') + '.');
     }
     if (m === 'info') {
       modal({

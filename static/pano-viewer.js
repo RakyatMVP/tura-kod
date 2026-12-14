@@ -1691,13 +1691,13 @@
       if (v.fov != null) S.fov = clamp(v.fov, fovLo(), FOV_MAX);
       request(); emit('view', getView());
     }
-    // najjači zum: dok najoštriji nivo pločica ne bude ~4× uvećan na ekranu (najviše do 1°, nikad manje zuma od 30°).
-    // 09.12.2026 samo za panorame preko 16384 px; 14.12.2026 za SVE sa pločicama (Nikola: HD panorame sa M4E od 16384 px
-    // ostajale na 30° — to je bilo manje od 1:1). Bez pločica (stare / još se prave) ostaje 30°.
+    // najjači zum: obične panorame 30°; vrlo velike (pločice preko 16384 px, npr. dron tele 50k) dublje — dok najveći
+    // nivo ne bude ~4× uvećan na ekranu, najviše do 1° (09.12.2026, Nikola: „rezolucija je ludilo, hoću mnogo više zuma“).
     // fov je vertikalni, a gustina se mjeri horizontalno.
+    // (14.12.2026: proba „za sve panorame“ = paket 14-12a — Nikola: ne treba, vraćeno)
     function fovLo() {
       var M = S.mr, top = M && M.levels && M.levels.length ? M.levels[M.levels.length - 1] : 0;
-      if (!top) return FOV_MIN;
+      if (top <= 16384) return FOV_MIN;
       var W = S.W || 1200, H = S.H || 750, tx = Math.PI * W * (S.dpr || 1) / (top * 4), t = W >= H ? tx * H / W : tx;
       return Math.max(1, Math.min(FOV_MIN, 2 * Math.atan(t) * 180 / Math.PI));
     }

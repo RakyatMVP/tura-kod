@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261214a'          # cache-buster za css/js
+ASSET_VER = '20261214c'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -337,6 +337,7 @@ EXTRA_COLUMNS = [
     ('scenes', 'view_lock', 'INTEGER'),
     ('scenes', 'turn', 'TEXT'),                  # okretanje u ovoj slici: NULL = kao tura | off | slow | mid | fast          # katanac: uvijek se otvara na početnom pogledu, odakle god da dođeš (08.12.2026)
     ('tours', 'turn', 'TEXT'),                   # brzina okretanja kamere: off | slow | mid | fast (NULL = mid)
+    ('tours', 'share', 'TEXT'),                  # slika za link (og:image): JSON {scene_id, dir, file, yaw, pitch, fov, at} (14.12.2026)
     ('hotspots', 'trans', 'TEXT'),               # prelaz za ovu strelicu: NULL = kao tura | walk | aim …                    # pločice po nivoima (JSON: levels, tile, pad, at) — brzo učitavanje (08.12.2026)                 # premium natpis: broj stola (tabla sa brojem) ili razdaljina u m (kapsula)
 ]
 
@@ -1774,6 +1775,7 @@ def tour_full(tid):
         'id': t['id'], 'name': t['name'], 'client': t['client'], 'note': t['note'],
         'code': t['code'], 'published': bool(t['published']), 'start_scene_id': t['start_scene_id'],
         'transition': t['transition'] or 'walk', 'turn': t['turn'] or 'mid', 'owner_id': t['owner_id'],
+        'share': share_json(t),
         'ui': ui_json(t, '%s/media/%d/' % (PREFIX, t['id'])),
         'created_at': t['created_at'], 'updated_at': t['updated_at'],
         'floors': [floor_json(f, counts.get(f['id'], 0)) for f in floors],
@@ -3807,7 +3809,7 @@ def api_gsv_remove(tid):
 
 
 # ─────────────────────────── JAVNA TURA (bez prijave) ───────────────────────────
-PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|full_\d_\d|mr/p|mr/\d{1,2}/\d{1,3}_\d{1,3})\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
+PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|share_\d+|full_\d_\d|mr/p|mr/\d{1,2}/\d{1,3}_\d{1,3})\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
 BOT_RE = re.compile(r'bot|spider|crawl|slurp|curl|wget|python|httpclient|headless|preview|facebookexternalhit|whatsapp', re.I)
 
 
@@ -3828,6 +3830,142 @@ def public_tour(code):
     return None, False
 
 
+# ───────── SLIKA ZA LINK (og:image) — 14.12.2026 ─────────
+# U editoru panorame: „Postavi trenutni pogled kao sliku za link“ → server iz panorame napravi 1200×630 u tačno tom
+# pogledu (pravolinijska projekcija, ista matematika kao pano-viewer.js, sa ispravkom horizonta). Jedna po turi.
+SHARE_W, SHARE_H = 1200, 630
+
+
+def share_json(t):
+    sh = _jload(t['share']) if t['share'] else None
+    if not isinstance(sh, dict) or not sh.get('file'):
+        return None
+    return sh
+
+
+def _rot(axis, a):
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+    if axis == 'x':
+        return [[1, 0, 0], [0, c, -s], [0, s, c]]
+    if axis == 'y':
+        return [[c, 0, s], [0, 1, 0], [-s, 0, c]]
+    return [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+
+
+def _mm(A, B):
+    return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def render_view(src, yaw, pitch, fov, tilt=0.0, roll=0.0, out_w=SHARE_W, out_h=SHARE_H):
+    """Pogled iz ekvirektangularne panorame (fov = vertikalni, kao u prikazivaču) → PIL slika out_w×out_h."""
+    D = math.radians
+    ty = math.tan(D(fov) / 2)
+    tx = ty * out_w / out_h
+    hfov = math.degrees(2 * math.atan(tx))
+    with Image.open(src) as im0:
+        sw0 = im0.size[0]
+        need = int(min(sw0, max(4096, 1.4 * out_w * 360.0 / max(hfov, 1))))
+        if im0.format == 'JPEG':
+            im0.draft('RGB', (need, need // 2))
+        im = im0.convert('RGB')
+    if im.size[0] > need * 1.25:
+        im = im.resize((need, need // 2), Image.LANCZOS)
+    W, H = im.size
+    R = _mm(_mm(_rot('y', 0), _rot('x', tilt)), _rot('z', roll))
+    ly, lp = D(yaw), D(pitch)
+    f = (math.sin(ly) * math.cos(lp), math.sin(lp), -math.cos(ly) * math.cos(lp))
+    r = (math.cos(ly), 0.0, math.sin(ly))
+    u = (r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0])
+
+    def src_xy(vx, vy):
+        d = [f[i] + vx * tx * r[i] + vy * ty * u[i] for i in range(3)]
+        n = math.sqrt(sum(c * c for c in d)) or 1
+        d = [c / n for c in d]
+        p = [R[0][i] * d[0] + R[1][i] * d[1] + R[2][i] * d[2] for i in range(3)]      # Rᵀ·d (kao uRt u šejderu)
+        lon = math.atan2(p[0], -p[2])
+        lat = math.asin(max(-1.0, min(1.0, p[1])))
+        return (lon / (2 * math.pi) + 0.5) * W, (0.5 - lat / math.pi) * H
+
+    GX, GY = 64, 34
+    cx = src_xy(0, 0)[0]
+    pts = {}
+    for j in range(GY + 1):
+        for i in range(GX + 1):
+            x, y = src_xy(2.0 * i / GX - 1, 1 - 2.0 * j / GY)
+            x = cx + ((x - cx + W / 2.0) % W) - W / 2.0                                  # bez skoka preko šava 0/360°
+            pts[i, j] = (x, min(max(y, 0.0), H - 1.0))
+    xs = [p[0] for p in pts.values()]
+    x0, x1 = int(math.floor(min(xs))) - 4, int(math.ceil(max(xs))) + 4
+    x1 = min(x1, x0 + 2 * W)
+    strip = _crop_wrap(im, x0, 0, x1, H)
+    del im
+    mesh = []
+    for j in range(GY):
+        for i in range(GX):
+            bx0, by0 = round(i * out_w / GX), round(j * out_h / GY)
+            bx1, by1 = round((i + 1) * out_w / GX), round((j + 1) * out_h / GY)
+            q = []
+            for k in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)):               # NW, SW, SE, NE
+                q += [pts[k][0] - x0, pts[k][1]]
+            mesh.append(((bx0, by0, bx1, by1), q))
+    return strip.transform((out_w, out_h), Image.MESH, mesh, Image.BICUBIC)
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/share', methods=['POST', 'DELETE'])
+@api_login_required
+def api_tour_share(tid):
+    t = get_tour(tid)
+    if not t:
+        return err('Tura ne postoji.', 404)
+    con = db()
+    old = share_json(t)
+    if request.method == 'DELETE':
+        con.execute('UPDATE tours SET share = NULL WHERE id = ?', (tid,))
+        audit('tour_share', 'Vratio automatsku sliku za link — tura „%s“' % t['name'])
+        con.commit()
+        if old:
+            try:
+                os.remove(os.path.join(tour_dir(tid), old['dir'], old['file']))
+            except OSError:
+                pass
+        return jsonify(ok=True, share=None)
+    d = json_body()
+    try:
+        sid = int(d.get('scene_id'))
+        yaw, pitch, fov = float(d.get('yaw')), float(d.get('pitch')), float(d.get('fov'))
+    except (TypeError, ValueError):
+        return err('Neispravan pogled.')
+    s = con.execute('SELECT * FROM scenes WHERE id = ? AND tour_id = ?', (sid, tid)).fetchone()
+    if not s:
+        return err('Panorama ne postoji.', 404)
+    if not all(map(math.isfinite, (yaw, pitch, fov))):
+        return err('Neispravan pogled.')
+    pitch, fov = max(-80.0, min(80.0, pitch)), max(1.0, min(120.0, fov))
+    yaw = (yaw + 180.0) % 360.0 - 180.0
+    sd = os.path.join(tour_dir(tid), s['dir'])
+    src = os.path.join(sd, s['orig_file']) if s['orig_file'] and os.path.isfile(os.path.join(sd, s['orig_file'])) else os.path.join(sd, 'web.jpg')
+    if not os.path.isfile(src):
+        return err('Za ovu panoramu nema slike na serveru.', 404)
+    try:
+        img = render_view(src, yaw, pitch, fov, s['tilt'] or 0, s['roll'] or 0)
+    except Exception as e:
+        app.logger.exception('slika za link')
+        return err('Slika se nije mogla napraviti (%s).' % type(e).__name__, 500)
+    at = int(time.time())
+    fn = 'share_%d.jpg' % at                           # novo ime svaki put — Viber/WhatsApp/Facebook pamte sliku po adresi
+    img.save(os.path.join(sd, fn), 'JPEG', quality=86, optimize=True, progressive=True)
+    sh = {'scene_id': sid, 'dir': s['dir'], 'file': fn, 'yaw': round(yaw, 2), 'pitch': round(pitch, 2), 'fov': round(fov, 2), 'at': at}
+    con.execute('UPDATE tours SET share = ? WHERE id = ?', (json.dumps(sh), tid))
+    audit('tour_share', 'Postavio sliku za link iz panorame „%s“ — tura „%s“' % (s['name'], t['name']))
+    con.commit()
+    if old and (old.get('dir'), old.get('file')) != (sh['dir'], fn):
+        try:
+            os.remove(os.path.join(tour_dir(tid), old['dir'], old['file']))
+        except OSError:
+            pass
+    return jsonify(ok=True, share=sh)
+
+
 def site_base():
     """https://3dtour.me — za linkove u pregledu (og:image) i kod za ugradnju."""
     return 'https://' + PUBLIC_HOST
@@ -3839,13 +3977,16 @@ def public_page(code):
     if not t:
         return render_template('javna-nema.html', **page_ctx()), 404
     con = db()
-    cover = None
-    if t['start_scene_id']:
+    cover, cover_wh = None, None
+    sh = share_json(t)
+    if sh:                                             # slika za link izabrana u editoru (14.12.2026)
+        cover, cover_wh = '%s%s/t/%s/m/%s/%s' % (site_base(), PREFIX, code, sh['dir'], sh['file']), (SHARE_W, SHARE_H)
+    elif t['start_scene_id']:
         s = con.execute('SELECT dir FROM scenes WHERE id = ?', (t['start_scene_id'],)).fetchone()
         if s:
             cover = '%s%s/t/%s/m/%s/card.jpg' % (site_base(), PREFIX, code, s['dir'])
     return render_template('javna.html', **page_ctx(code=code, tour_name=t['name'], client=t['client'],
-                                                    admin_preview=admin_preview, cover=cover,
+                                                    admin_preview=admin_preview, cover=cover, cover_wh=cover_wh,
                                                     page_url=site_base() + PREFIX + '/t/' + code))
 
 

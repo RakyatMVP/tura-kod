@@ -8,7 +8,9 @@
 <meta property="og:title" content="{{ tour_name }} — 360° virtuelna tura">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ page_url }}">
-{% if cover %}<meta property="og:image" content="{{ cover }}">{% endif %}
+{% if cover %}<meta property="og:image" content="{{ cover }}">{% if cover_wh %}
+<meta property="og:image:width" content="{{ cover_wh[0] }}"><meta property="og:image:height" content="{{ cover_wh[1] }}">
+<meta name="twitter:card" content="summary_large_image">{% endif %}{% endif %}
 <meta name="theme-color" content="#0c0e11">
 <link rel="stylesheet" href="{{ prefix }}/static/javna.css?v={{ ver }}">
 </head>

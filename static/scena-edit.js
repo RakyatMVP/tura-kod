@@ -287,27 +287,27 @@
   }
   function effect() { return (T && T.transition) || 'walk'; }
   // via: false = odmah · true = prelaz (lista, mapa, etaže) · {pt} = prolazak kroz vrata/oznaku u toj tački
-  // ───────── Slika za link (og:image) — 14.12.2026 ─────────
+  // ───────── Slika za link (og:image) — 14.12.2026. Imena bez „share“: blokatori reklama ih kriju/blokiraju. ─────────
   function renderShare() {
     var sh = T.share, sc = sh ? scene(sh.scene_id) : null;
-    $('shareDel').hidden = !sh;
-    $('sharePrev').innerHTML = sh && sc ? '<img src="' + esc(sc.web.replace(/web\.jpg$/, sh.file)) + '" alt="Slika za link">' : '';
-    $('sharePrev').hidden = !sh;
-    $('shareInfo').textContent = !sh ? 'Sada: automatski isječak iz sredine početne panorame.' :
+    $('lnkDel').hidden = !sh;
+    $('lnkPrev').innerHTML = sh && sc ? '<img src="' + esc(sc.web.replace(/web\.jpg$/, sh.file)) + '" alt="Slika za link">' : '';
+    $('lnkPrev').hidden = !sh;
+    $('lnkInfo').textContent = !sh ? 'Sada: automatski isječak iz sredine početne panorame.' :
       (sc && sc !== cur ? 'Iz panorame „' + sc.name + '“. ' : '') + 'Ovo se vidi kad pošalješ link ture.';
   }
-  $('shareSet').onclick = function () {
+  $('lnkSet').onclick = function () {
     var b = this, v = V.getView(); if (!cur) return;
     b.disabled = true; var t0 = b.textContent; b.textContent = 'Pravim sliku…';
-    api('POST', '/tours/' + TID + '/share', { scene_id: cur.id, yaw: v.yaw, pitch: v.pitch, fov: v.fov }).then(function (d) {
+    api('POST', '/tours/' + TID + '/linkimg', { scene_id: cur.id, yaw: v.yaw, pitch: v.pitch, fov: v.fov }).then(function (d) {
       b.disabled = false; b.textContent = t0;
       if (!d.ok) return toast(d.error || 'Greška.', 'err');
       T.share = d.share; renderShare();
       toast('Slika za link je postavljena. Viber/WhatsApp je pokazuju za novo poslate linkove.');
     });
   };
-  $('shareDel').onclick = function () {
-    api('DELETE', '/tours/' + TID + '/share').then(function (d) {
+  $('lnkDel').onclick = function () {
+    api('DELETE', '/tours/' + TID + '/linkimg').then(function (d) {
       if (!d.ok) return toast(d.error || 'Greška.', 'err');
       T.share = null; renderShare(); toast('Vraćena je automatska slika za link.');
     });

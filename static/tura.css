@@ -1193,9 +1193,9 @@ body.tour-dragging .own-sec.over .own-drop { display: inline; }
 /* „⋯“ → Preuzmi original (11.12.2026) */
 .pop .pop-hint { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-/* Slika za link (14.12.2026) */
-.share-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
-.share-box .share-t { font-size: 13px; font-weight: 600; }
-.share-box .share-t small { font-weight: 400; color: var(--muted); }
-.share-prev img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #000; }
-.share-box .hint-sm { margin: 0; }
+/* Slika za link (14.12.2026) — namjerno BEZ riječi „share“ u imenima: blokatori reklama (uBlock/AdBlock) kriju .share-box */
+.lnkimg-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.lnkimg-box .lnkimg-t { font-size: 13px; font-weight: 600; }
+.lnkimg-box .lnkimg-t small { font-weight: 400; color: var(--muted); }
+.lnkimg-prev img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+.lnkimg-box .hint-sm { margin: 0; }

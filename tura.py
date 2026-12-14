@@ -78,7 +78,7 @@ PORT = int(os.environ.get('TURA_PORT', '8091'))
 
 APP_NAME = 'Virtuelna tura'
 BRAND = 'IGNI'
-ASSET_VER = '20261214c'          # cache-buster za css/js
+ASSET_VER = '20261214d'          # cache-buster za css/js
 
 COOKIE_NAME = 'igni_tura_s'
 SESSION_LONG = 30 * 86400
@@ -3809,7 +3809,7 @@ def api_gsv_remove(tid):
 
 
 # ─────────────────────────── JAVNA TURA (bez prijave) ───────────────────────────
-PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|share_\d+|full_\d_\d|mr/p|mr/\d{1,2}/\d{1,3}_\d{1,3})\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
+PUBLIC_FILE_RE = re.compile(r'^(s[0-9a-f]{6,}/(mob|web|thumb|card|linkimg_\d+|full_\d_\d|mr/p|mr/\d{1,2}/\d{1,3}_\d{1,3})\.jpg|plan_\d+_\d+\.(png|jpg)|logo_\d+\.png)$')
 BOT_RE = re.compile(r'bot|spider|crawl|slurp|curl|wget|python|httpclient|headless|preview|facebookexternalhit|whatsapp', re.I)
 
 
@@ -3856,62 +3856,88 @@ def _mm(A, B):
     return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
 
-def render_view(src, yaw, pitch, fov, tilt=0.0, roll=0.0, out_w=SHARE_W, out_h=SHARE_H):
-    """Pogled iz ekvirektangularne panorame (fov = vertikalni, kao u prikazivaču) → PIL slika out_w×out_h."""
+def _view_mesh(yaw, pitch, fov, tilt, roll, out_w, out_h, GX=64, GY=34):
+    """Mreža tačaka pogleda → normalizovane koordinate panorame (u = 0…1 po širini, bez skoka preko šava; v = 0…1)."""
     D = math.radians
     ty = math.tan(D(fov) / 2)
     tx = ty * out_w / out_h
-    hfov = math.degrees(2 * math.atan(tx))
-    with Image.open(src) as im0:
-        sw0 = im0.size[0]
-        need = int(min(sw0, max(4096, 1.4 * out_w * 360.0 / max(hfov, 1))))
-        if im0.format == 'JPEG':
-            im0.draft('RGB', (need, need // 2))
-        im = im0.convert('RGB')
-    if im.size[0] > need * 1.25:
-        im = im.resize((need, need // 2), Image.LANCZOS)
-    W, H = im.size
-    R = _mm(_mm(_rot('y', 0), _rot('x', tilt)), _rot('z', roll))
+    R = _mm(_rot('x', tilt), _rot('z', roll))
     ly, lp = D(yaw), D(pitch)
     f = (math.sin(ly) * math.cos(lp), math.sin(lp), -math.cos(ly) * math.cos(lp))
     r = (math.cos(ly), 0.0, math.sin(ly))
     u = (r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0])
 
-    def src_xy(vx, vy):
+    def uv(vx, vy):
         d = [f[i] + vx * tx * r[i] + vy * ty * u[i] for i in range(3)]
         n = math.sqrt(sum(c * c for c in d)) or 1
         d = [c / n for c in d]
         p = [R[0][i] * d[0] + R[1][i] * d[1] + R[2][i] * d[2] for i in range(3)]      # Rᵀ·d (kao uRt u šejderu)
-        lon = math.atan2(p[0], -p[2])
-        lat = math.asin(max(-1.0, min(1.0, p[1])))
-        return (lon / (2 * math.pi) + 0.5) * W, (0.5 - lat / math.pi) * H
+        return math.atan2(p[0], -p[2]) / (2 * math.pi) + 0.5, 0.5 - math.asin(max(-1.0, min(1.0, p[1]))) / math.pi
 
-    GX, GY = 64, 34
-    cx = src_xy(0, 0)[0]
+    cu = uv(0, 0)[0]
     pts = {}
     for j in range(GY + 1):
         for i in range(GX + 1):
-            x, y = src_xy(2.0 * i / GX - 1, 1 - 2.0 * j / GY)
-            x = cx + ((x - cx + W / 2.0) % W) - W / 2.0                                  # bez skoka preko šava 0/360°
-            pts[i, j] = (x, min(max(y, 0.0), H - 1.0))
-    xs = [p[0] for p in pts.values()]
-    x0, x1 = int(math.floor(min(xs))) - 4, int(math.ceil(max(xs))) + 4
-    x1 = min(x1, x0 + 2 * W)
-    strip = _crop_wrap(im, x0, 0, x1, H)
-    del im
+            x, y = uv(2.0 * i / GX - 1, 1 - 2.0 * j / GY)
+            pts[i, j] = (cu + ((x - cu + 0.5) % 1.0) - 0.5, min(max(y, 0.0), 1.0))
+    return pts, math.degrees(2 * math.atan(tx))
+
+
+def _mesh_draw(src_img, pts, ox, oy, W, H, out_w, out_h, GX=64, GY=34):
     mesh = []
     for j in range(GY):
         for i in range(GX):
-            bx0, by0 = round(i * out_w / GX), round(j * out_h / GY)
-            bx1, by1 = round((i + 1) * out_w / GX), round((j + 1) * out_h / GY)
+            box = (round(i * out_w / GX), round(j * out_h / GY), round((i + 1) * out_w / GX), round((j + 1) * out_h / GY))
             q = []
             for k in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)):               # NW, SW, SE, NE
-                q += [pts[k][0] - x0, pts[k][1]]
-            mesh.append(((bx0, by0, bx1, by1), q))
-    return strip.transform((out_w, out_h), Image.MESH, mesh, Image.BICUBIC)
+                q += [pts[k][0] * W - ox, min(pts[k][1] * H, H - 1.0) - oy]
+            mesh.append((box, q))
+    return src_img.transform((out_w, out_h), Image.MESH, mesh, Image.BICUBIC)
 
 
-@app.route(PREFIX + '/api/tours/<int:tid>/share', methods=['POST', 'DELETE'])
+def render_view(sdir, s, yaw, pitch, fov, out_w=SHARE_W, out_h=SHARE_H):
+    """Pogled iz panorame (fov = vertikalni, kao u prikazivaču) → PIL slika out_w×out_h.
+    Ako panorama ima pločice: uzima samo pločice koje se vide, sa nivoa dovoljne oštrine (brzo i za 1000+ MP).
+    Inače: web.jpg ili original (JPG se čita odmah umanjen)."""
+    pts, hfov = _view_mesh(yaw, pitch, fov, s['tilt'] or 0, s['roll'] or 0, out_w, out_h)
+    need = 1.4 * out_w * 360.0 / max(hfov, 1)                 # potrebna širina panorame (px)
+    us = [p[0] for p in pts.values()]
+    vs = [p[1] for p in pts.values()]
+    m = _jload(s['mr']) if s['mr'] else None
+    mdir = os.path.join(sdir, 'mr')
+    if m and m.get('v') == MR_VER and os.path.isdir(mdir):
+        lv = m['levels']
+        li = next((i for i, w in enumerate(lv) if w >= need), len(lv) - 1)
+        W, T, P = lv[li], m['tile'], m['pad']
+        H, cols, rows = W // 2, lv[li] // m['tile'], (lv[li] // 2) // m['tile']
+        x0, x1 = int(math.floor(min(us) * W)) - 2, int(math.ceil(max(us) * W)) + 2
+        y0, y1 = max(0, int(math.floor(min(vs) * H)) - 2), min(H, int(math.ceil(max(vs) * H)) + 2)
+        x1 = min(x1, x0 + W)
+        c0, c1, r0, r1 = x0 // T, (x1 - 1) // T, y0 // T, min(rows - 1, (y1 - 1) // T)
+        canvas = Image.new('RGB', ((c1 - c0 + 1) * T, (r1 - r0 + 1) * T))
+        for rr in range(r0, r1 + 1):
+            for cc in range(c0, c1 + 1):
+                fn = os.path.join(mdir, str(li + 1), '%d_%d.jpg' % (rr, cc % cols))
+                with Image.open(fn) as t:
+                    canvas.paste(t.crop((P, P, P + T, P + T)), ((cc - c0) * T, (rr - r0) * T))
+        return _mesh_draw(canvas, pts, c0 * T, r0 * T, W, H, out_w, out_h)
+    src = os.path.join(sdir, s['orig_file']) if s['orig_file'] and os.path.isfile(os.path.join(sdir, s['orig_file'])) else os.path.join(sdir, 'web.jpg')
+    with Image.open(src) as im0:
+        nw = int(min(im0.size[0], max(4096, need)))
+        if im0.format == 'JPEG':
+            im0.draft('RGB', (nw, nw // 2))
+        im = im0.convert('RGB')
+    if im.size[0] > nw * 1.25:
+        im = im.resize((nw, nw // 2), Image.LANCZOS)
+    W, H = im.size
+    x0, x1 = int(math.floor(min(us) * W)) - 4, int(math.ceil(max(us) * W)) + 4
+    x1 = min(x1, x0 + 2 * W)
+    strip = _crop_wrap(im, x0, 0, x1, H)
+    del im
+    return _mesh_draw(strip, pts, x0, 0, W, H, out_w, out_h)
+
+
+@app.route(PREFIX + '/api/tours/<int:tid>/linkimg', methods=['POST', 'DELETE'])
 @api_login_required
 def api_tour_share(tid):
     t = get_tour(tid)
@@ -3943,16 +3969,15 @@ def api_tour_share(tid):
     pitch, fov = max(-80.0, min(80.0, pitch)), max(1.0, min(120.0, fov))
     yaw = (yaw + 180.0) % 360.0 - 180.0
     sd = os.path.join(tour_dir(tid), s['dir'])
-    src = os.path.join(sd, s['orig_file']) if s['orig_file'] and os.path.isfile(os.path.join(sd, s['orig_file'])) else os.path.join(sd, 'web.jpg')
-    if not os.path.isfile(src):
+    if not os.path.isfile(os.path.join(sd, 'web.jpg')):
         return err('Za ovu panoramu nema slike na serveru.', 404)
     try:
-        img = render_view(src, yaw, pitch, fov, s['tilt'] or 0, s['roll'] or 0)
+        img = render_view(sd, s, yaw, pitch, fov)
     except Exception as e:
         app.logger.exception('slika za link')
         return err('Slika se nije mogla napraviti (%s).' % type(e).__name__, 500)
     at = int(time.time())
-    fn = 'share_%d.jpg' % at                           # novo ime svaki put — Viber/WhatsApp/Facebook pamte sliku po adresi
+    fn = 'linkimg_%d.jpg' % at                           # novo ime svaki put — Viber/WhatsApp/Facebook pamte sliku po adresi
     img.save(os.path.join(sd, fn), 'JPEG', quality=86, optimize=True, progressive=True)
     sh = {'scene_id': sid, 'dir': s['dir'], 'file': fn, 'yaw': round(yaw, 2), 'pitch': round(pitch, 2), 'fov': round(fov, 2), 'at': at}
     con.execute('UPDATE tours SET share = ? WHERE id = ?', (json.dumps(sh), tid))
